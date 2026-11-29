@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.9](https://github.com/mcquenji/winfin/compare/v0.1.8...v0.1.9) (2026-11-29)
+
+
+### Bug Fixes
+
+* reliable subtitle auto-download with language fallback, acrylic popups, Mica everywhere, centred settings ([ef0b336](https://github.com/mcquenji/winfin/commit/ef0b336d2f14368368b3afa43d5ca333f740b5d7))
+
 ## [0.1.8](https://github.com/mcquenji/winfin/compare/v0.1.7...v0.1.8) (2026-11-29)
 
 
