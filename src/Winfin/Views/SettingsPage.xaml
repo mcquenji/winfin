@@ -59,9 +59,9 @@
                     </StackPanel>
                 </tk:SettingsExpander.ItemsHeader>
                 <tk:SettingsExpander.Items>
-                    <tk:SettingsCard Header="When to show subtitles">
+                    <tk:SettingsCard Header="When to show subtitles" Description="Smart compares the audio track&apos;s language with your subtitle languages above. If the audio is in one of them (e.g. English audio, English subtitles), only signs/forced subtitles are shown. Otherwise full subtitles turn on (e.g. Japanese audio)."> 
                         <ComboBox x:Name="SubModeBox" MinWidth="280" SelectionChanged="Setting_Changed">
-                            <ComboBoxItem Content="Smart: when I don't understand the audio" Tag="Smart" />
+                            <ComboBoxItem Content="Smart: only for foreign-language audio" Tag="Smart" />
                             <ComboBoxItem Content="Always" Tag="Always" />
                             <ComboBoxItem Content="Only forced / signs &amp; songs" Tag="OnlyForced" />
                             <ComboBoxItem Content="Follow the file's default" Tag="FileDefault" />

@@ -51,7 +51,12 @@ public sealed partial class SettingsPage : Page
         _providers.CollectionChanged += (_, _) => OrderChanged(_providers, l => S.ProviderOrder = l);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => Load();
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        Load();
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_DROPDOWN") == "1")
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SubModeBox.IsDropDownOpen = true);
+    }
 
     private void Load()
     {

@@ -76,6 +76,11 @@ public sealed partial class MainWindow : Window
                 ShowMessage("Server unreachable", e.Message, InfoBarSeverity.Warning);
             }
         }
+        else if (Environment.GetEnvironmentVariable("WINFIN_DEV_PAGE") == "settings")
+        {
+            RootFrame.Navigate(typeof(ShellPage));
+            Navigate(typeof(SettingsPage));
+        }
         else
         {
             RootFrame.Navigate(typeof(LoginPage));

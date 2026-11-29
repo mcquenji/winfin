@@ -14,7 +14,7 @@
 
 - **Smooth playback, every time.** Your PC does the heavy lifting, so videos start instantly in their original quality, even when your server is small, busy or has no graphics card.
 - **Anime subtitles done right.** Fansub styling, signs, karaoke and special fonts look exactly as the subbers intended. Winfin picks the full dialogue track instead of "Signs & Songs" for you.
-- **Your languages, your order.** Rank the audio and subtitle languages you like (e.g. Japanese audio, English subtitles). *Smart* mode only shows subtitles when you don't understand what's being said.
+- **Your languages, your order.** Rank the audio and subtitle languages you like (e.g. Japanese audio, English subtitles). *Smart* mode turns subtitles on automatically when the audio is in another language: Japanese audio gets English subtitles, English audio only gets signs.
 - **It remembers your choices.** Switch to a different subtitle track once, and the rest of the series uses it too.
 - **Missing subtitles? Found for you.** If an episode has no subtitles in your language, Winfin searches subtitle sites (Jimaku, OpenSubtitles, SubDL, or your server's own plugins), adds the best match and saves it to Jellyfin so every device gets it. You can also search by hand.
 - **Binge-friendly.** Skip intros, recaps and credits with one click or automatically, and the next episode starts on its own.

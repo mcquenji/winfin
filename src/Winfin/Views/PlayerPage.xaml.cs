@@ -831,7 +831,7 @@ public sealed partial class PlayerPage : Page
 
     private MenuFlyout NewMenu()
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top, MenuFlyoutPresenterStyle = (Style)Resources["PlayerMenuFlyoutPresenterStyle"] };
         menu.Opened += (_, _) => _flyoutsOpen++;
         menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); Root.Focus(FocusState.Programmatic); };
         return menu;

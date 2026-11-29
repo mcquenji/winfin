@@ -6,6 +6,19 @@
     RequestedTheme="Dark"
     Background="Black">
 
+    <Page.Resources>
+        <Style x:Key="PlayerFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+            <Setter Property="Background" Value="#F0262626" />
+            <Setter Property="BorderBrush" Value="#33FFFFFF" />
+            <Setter Property="RequestedTheme" Value="Dark" />
+        </Style>
+        <Style x:Key="PlayerMenuFlyoutPresenterStyle" TargetType="MenuFlyoutPresenter">
+            <Setter Property="Background" Value="#F0262626" />
+            <Setter Property="BorderBrush" Value="#33FFFFFF" />
+            <Setter Property="RequestedTheme" Value="Dark" />
+        </Style>
+    </Page.Resources>
+
     <Grid x:Name="Root" Background="Black" IsTabStop="True" UseSystemFocusVisuals="False"
           PointerMoved="Root_PointerMoved" PointerExited="Root_PointerExited">
 
@@ -127,7 +140,7 @@
                         <Button x:Name="VolumeButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Volume (↑/↓, M to mute)">
                             <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="18" />
                             <Button.Flyout>
-                                <Flyout Placement="Top">
+                                <Flyout Placement="Top" FlyoutPresenterStyle="{StaticResource PlayerFlyoutPresenterStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <ToggleButton x:Name="MuteToggle" Click="Mute_Click" AllowFocusOnInteraction="False">
                                             <FontIcon Glyph="&#xE74F;" FontSize="16" />
@@ -151,7 +164,7 @@
                         <Button x:Name="SubOptionsButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Subtitle timing &amp; size">
                             <FontIcon Glyph="&#xE8D2;" FontSize="18" />
                             <Button.Flyout>
-                                <Flyout Placement="Top" Opened="SubOptions_Opened">
+                                <Flyout Placement="Top" Opened="SubOptions_Opened" FlyoutPresenterStyle="{StaticResource PlayerFlyoutPresenterStyle}">
                                     <StackPanel Width="300" Spacing="12">
                                         <TextBlock Text="Subtitle options" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <StackPanel Spacing="4">
