@@ -92,7 +92,8 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
                 _info.IsOpen = true;
             }
             var all = groups.SelectMany(g => g.Results).OrderByDescending(c => c.Score).ToList();
-            foreach (var c in all) _results.Items.Add(BuildRow(c));
+            for (int i = 0; i < all.Count; i++) _results.Items.Add(BuildRow(all[i], best: i == 0 && all.Count > 1));
+            if (all.Count > 0) _results.SelectedIndex = 0;
             _status.Text = all.Count == 0 ? "No subtitles found." : $"{all.Count} results from {groups.Count(g => g.Results.Count > 0)} provider(s). Best matches first.";
         }
         catch (OperationCanceledException) { }
@@ -103,19 +104,48 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         }
     }
 
-    private static ListViewItem BuildRow(SubtitleCandidate c)
+    private static ListViewItem BuildRow(SubtitleCandidate c, bool best)
     {
-        var sp = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2 };
-        sp.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(c.Name) ? "(unnamed)" : c.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-        sp.Children.Add(new TextBlock
+        var sp = new StackPanel { Padding = new Thickness(4, 8, 4, 8), Spacing = 3 };
+
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        title.Children.Add(new TextBlock
         {
-            Text = c.Info + (c.Comment != null ? " · " + c.Comment : ""),
+            Text = string.IsNullOrWhiteSpace(c.Name) ? "(unnamed)" : c.Name,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            MaxWidth = 560,
         });
+        if (best) title.Children.Add(Badge("Best match"));
+        if (c.HashMatch) title.Children.Add(Badge("Exact file match"));
+        sp.Children.Add(title);
+
+        // Secondary lines use opacity rather than a looked-up brush, so they stay readable in both themes.
+        sp.Children.Add(new TextBlock { Text = c.Info, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 });
+        if (CleanComment(c.Comment) is string comment)
+            sp.Children.Add(new TextBlock { Text = comment, Opacity = 0.6, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 });
+
         ToolTipService.SetToolTip(sp, c.Name);
-        return new ListViewItem { Content = sp, Tag = c };
+        return new ListViewItem { Content = sp, Tag = c, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    }
+
+    private static Border Badge(string text) => new()
+    {
+        Padding = new Thickness(6, 1, 6, 2),
+        CornerRadius = new CornerRadius(4),
+        VerticalAlignment = VerticalAlignment.Center,
+        Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+        Child = new TextBlock { Text = text, FontSize = 11, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) },
+    };
+
+    /// <summary>First meaningful line of an uploader comment (they often contain banners like "=====").</summary>
+    private static string? CleanComment(string? comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return null;
+        var line = comment.Split('\n', '\r')
+            .Select(l => l.Trim().Trim('-', '=', '*', '#', '~', '_', ' '))
+            .FirstOrDefault(l => l.Length > 2);
+        return line;
     }
 
     private async void OnDownload(ContentDialog sender, ContentDialogButtonClickEventArgs args)

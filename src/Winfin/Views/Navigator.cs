@@ -84,7 +84,7 @@ public static class Navigator
         list.ContextRequested += (s, args) =>
         {
             if (args.OriginalSource is not FrameworkElement fe || fe.DataContext is not ItemViewModel vm) return;
-            var menu = new MenuFlyout();
+            var menu = Popups.Acrylic(new MenuFlyout());
             if (vm.Item.IsPlayable)
             {
                 Add(menu, "Play", "", () => Play(vm.Item));

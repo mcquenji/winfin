@@ -45,6 +45,7 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
+        SettingsScroller.SizeChanged += (_, e) => SettingsHost.Width = e.NewSize.Width;
         AudioLangList.ItemsSource = _audio;
         SubLangList.ItemsSource = _subs;
         ProviderOrderList.ItemsSource = _providers;
@@ -58,6 +59,9 @@ public sealed partial class SettingsPage : Page
         Load();
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_DROPDOWN") == "1")
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SubModeBox.IsDropDownOpen = true);
+        if (double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_SCROLL"), out var offset))
+            SettingsScroller.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => SettingsScroller.ChangeView(null, offset, null, true));
     }
 
     private void Load()
@@ -298,7 +302,7 @@ public sealed partial class SettingsPage : Page
             if (text) S.SubtitleColor = ToHex(args.NewColor); else S.SubtitleBorderColor = ToHex(args.NewColor);
             App.Settings.Save();
         };
-        new Flyout { Content = picker }.ShowAt(button);
+        Popups.Acrylic(new Flyout { Content = picker }).ShowAt(button);
     }
 
     // ------------------------------------------------------------------ app

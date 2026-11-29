@@ -30,8 +30,11 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="{StaticResource PageMargin}" MaxWidth="1100" HorizontalAlignment="Left" Spacing="{StaticResource SettingsCardSpacing}">
+    <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+        <!-- Width is pinned to the viewport in code: the language ListViews report a smaller desired width once
+             scrolled out of view, which otherwise made the ScrollViewer shrink or shift all cards. -->
+        <Grid x:Name="SettingsHost" HorizontalAlignment="Left">
+        <StackPanel Margin="{StaticResource PageMargin}" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="{StaticResource SettingsCardSpacing}">
             <TextBlock Text="Settings" Style="{StaticResource TitleLargeTextBlockStyle}" Margin="0,0,0,8" />
 
             <!-- ============================== Languages -->
@@ -296,5 +299,6 @@
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

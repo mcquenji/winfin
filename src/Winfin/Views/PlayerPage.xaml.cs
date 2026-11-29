@@ -75,6 +75,12 @@ public sealed partial class PlayerPage : Page
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekArea.SizeChanged += (_, _) => DrawChapters();
+        Popups.Acrylic(VolumeFlyout);
+        Popups.Acrylic(SubOptionsFlyout);
+        VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
+        VolumeFlyout.Closed += (_, _) => _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+        SubOptionsFlyout.Opened += (_, _) => _flyoutsOpen++;
+        SubOptionsFlyout.Closed += (_, _) => _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
     }
 
     // =================================================================== lifecycle
@@ -368,15 +374,23 @@ public sealed partial class PlayerPage : Page
     private async Task AutoDownloadSubtitlesAsync(MpvTrack? audio, CancellationToken ct)
     {
         if (!S.AutoDownloadSubtitles || _item == null) return;
-        var lang = TrackSelector.MissingPreferredSubtitleLanguage(_tracks, audio, S);
-        if (lang == null || !App.Subtitles.Providers.Any(p => p.IsEnabled)) return;
+        var languages = TrackSelector.LanguagesToDownload(_tracks, audio, S);
+        if (languages.Count == 0 || !App.Subtitles.Providers.Any(p => p.IsEnabled)) return;
         if (SeriesMemory()?.SubtitleLanguage == "off") return;
         try
         {
             var item = _item;
             var ctx = await App.Subtitles.CreateContextAsync(item, _source, _streamUrl, ct);
-            var result = await App.Subtitles.AutoDownloadAsync(ctx, lang, ct);
+            SubtitleAttachResult? result = null;
+            // Most preferred language first; fall back to the next one when nothing is found.
+            foreach (var lang in languages)
+            {
+                Log.Info($"Auto subtitle download: searching {lang}");
+                result = await App.Subtitles.AutoDownloadAsync(ctx, lang, ct);
+                if (result != null || ct.IsCancellationRequested) break;
+            }
             if (result == null || ct.IsCancellationRequested || _item != item) return;
+            Log.Info($"Auto subtitle download: added {result.Language} from {result.Title}");
             AddSubtitle(result, select: !_userChangedSubs);
             Toast($"Downloaded {Languages.DisplayName(result.Language)} subtitles ({result.Title})"
                   + (result.UploadedToJellyfin ? " and saved them to Jellyfin" : result.UploadError != null ? ". " + result.UploadError : ""));
@@ -831,7 +845,7 @@ public sealed partial class PlayerPage : Page
 
     private MenuFlyout NewMenu()
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top, MenuFlyoutPresenterStyle = (Style)Resources["PlayerMenuFlyoutPresenterStyle"] };
+        var menu = Popups.Acrylic(new MenuFlyout { Placement = FlyoutPlacementMode.Top });
         menu.Opened += (_, _) => _flyoutsOpen++;
         menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); Root.Focus(FocusState.Programmatic); };
         return menu;
@@ -933,7 +947,7 @@ public sealed partial class PlayerPage : Page
         _flyoutsOpen++;
         try
         {
-            var dialog = new SubtitleSearchDialog(_item, _source, _streamUrl) { XamlRoot = XamlRoot, RequestedTheme = ElementTheme.Dark };
+            var dialog = new SubtitleSearchDialog(_item, _source, _streamUrl) { XamlRoot = XamlRoot, RequestedTheme = App.Window.CurrentTheme };
             await dialog.ShowAsync();
             if (dialog.Result != null)
             {

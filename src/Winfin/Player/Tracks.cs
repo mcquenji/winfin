@@ -238,17 +238,18 @@ public static class TrackSelector
             .ThenBy(t => t.Default ? 0 : 1)
             .ThenBy(t => t.Id);
 
-    /// <summary>True when the current selection lacks a full subtitle in any preferred language (used to trigger auto-download).</summary>
-    public static string? MissingPreferredSubtitleLanguage(IReadOnlyList<MpvTrack> tracks, MpvTrack? audio, AppSettings s)
+    /// <summary>
+    /// Subtitle languages worth downloading, best first: every preferred language ranked above the best one the file
+    /// already has full subtitles for. Empty when nothing should be downloaded (subtitles not wanted, or the top
+    /// preference is already present).
+    /// </summary>
+    public static List<string> LanguagesToDownload(IReadOnlyList<MpvTrack> tracks, MpvTrack? audio, AppSettings s)
     {
-        if (s.SubtitleMode is SubtitleMode.Off or SubtitleMode.OnlyForced or SubtitleMode.FileDefault) return null;
-        var prefs = s.SubtitleLanguages.Select(Languages.Normalize).ToList();
-        if (prefs.Count == 0) return null;
+        if (s.SubtitleMode is SubtitleMode.Off or SubtitleMode.OnlyForced or SubtitleMode.FileDefault) return [];
+        var prefs = s.SubtitleLanguages.Select(Languages.Normalize).Distinct().ToList();
         string audioLang = audio?.NormLang ?? "und";
-        if (s.SubtitleMode == SubtitleMode.Smart && prefs.Contains(audioLang)) return null;
-        var fullSubs = tracks.Where(t => t.Type == "sub" && !t.IsSigns).ToList();
-        // Only the top preference triggers a download; lower ones are fallbacks.
-        if (fullSubs.Any(t => t.NormLang == prefs[0])) return null;
-        return prefs[0];
+        if (s.SubtitleMode == SubtitleMode.Smart && prefs.Contains(audioLang)) return [];
+        var fullSubs = tracks.Where(t => t.Type == "sub" && !t.IsSigns).Select(t => t.NormLang).ToHashSet();
+        return prefs.TakeWhile(l => !fullSubs.Contains(l)).ToList();
     }
 }

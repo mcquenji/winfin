@@ -251,7 +251,7 @@ public sealed partial class ItemPage : Page
             if (list.Count == 0) return;
             var sp = new StackPanel { Spacing = 2 };
             sp.Children.Add(new TextBlock { Text = header, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-            foreach (var l in list) sp.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            foreach (var l in list) sp.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Opacity = 0.75 });
             MediaInfoPanel.Children.Add(sp);
         }
 

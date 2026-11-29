@@ -13,6 +13,7 @@ public sealed partial class MainWindow : Window
 {
     public ShellPage? Shell => RootFrame.Content as ShellPage;
     public bool IsFullscreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+    public ElementTheme CurrentTheme => Root.ActualTheme;
     public event Action? FullscreenChanged;
 
     public MainWindow()
@@ -24,6 +25,8 @@ public sealed partial class MainWindow : Window
         SystemBackdrop = new MicaBackdrop();
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico")); } catch { }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 920));
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_SIZE")?.Split('x') is [var dw, var dh] && int.TryParse(dw, out var w) && int.TryParse(dh, out var h))
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h));
         ApplyTheme();
         App.Settings.Changed += ApplyTheme;
         Closed += (_, _) => App.Settings.SaveNow();

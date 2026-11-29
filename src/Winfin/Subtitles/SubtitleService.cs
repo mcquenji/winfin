@@ -165,21 +165,51 @@ public sealed class SubtitleService
         return s;
     }
 
+    private static string StreamKey(MediaStream m) => m.Path ?? $"{m.Index}:{m.Language}:{m.Codec}";
+
+    private static HashSet<string> ExternalSubtitleKeys(BaseItemDto item, string? sourceId)
+    {
+        var src = item.MediaSources?.FirstOrDefault(m => m.Id == sourceId) ?? item.MediaSources?.FirstOrDefault();
+        return src?.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal).Select(StreamKey).ToHashSet() ?? [];
+    }
+
     /// <summary>Downloads a candidate, stores it in Jellyfin (upload or server-side download) and returns what mpv should load.</summary>
     public async Task<SubtitleAttachResult> DownloadAsync(SubtitleCandidate c, SubtitleSearchContext ctx, CancellationToken ct)
     {
         var provider = Providers.First(p => p.Id == c.ProviderId);
+
+        // Remember which external subtitles already exist so the newly added one can be identified afterwards.
+        HashSet<string> before = [];
+        if (provider.AttachesOnServer)
+        {
+            var current = await _client.GetItemAsync(ctx.Item.Id, ct).ConfigureAwait(false);
+            before = ExternalSubtitleKeys(current, ctx.Source?.Id);
+        }
+
         var sub = await provider.DownloadAsync(c, ctx, ct).ConfigureAwait(false);
 
         if (sub == null)
         {
-            // Server stored it. Find the new external stream and stream it from there.
-            var refreshed = await _client.GetItemAsync(ctx.Item.Id, ct).ConfigureAwait(false);
-            var src = refreshed.MediaSources?.FirstOrDefault(m => m.Id == ctx.Source?.Id) ?? refreshed.MediaSources?.FirstOrDefault();
-            var stream = src?.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal && Languages.Same(m.Language, c.Language)).OrderByDescending(m => m.Index).FirstOrDefault()
-                         ?? src?.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal).OrderByDescending(m => m.Index).FirstOrDefault();
-            if (src?.Id == null || stream == null) throw new InvalidOperationException("Jellyfin downloaded the subtitle but it doesn't show up on the item yet. Try again in a moment.");
-            return new SubtitleAttachResult { Source = _client.GetSubtitleUrl(ctx.Item.Id, src.Id, stream), Language = c.Language, Title = $"{c.ProviderName}", UploadedToJellyfin = true };
+            // The server saved the file and refreshes the item in the background: wait for the new stream to appear.
+            for (int attempt = 0; attempt < 30; attempt++)
+            {
+                await Task.Delay(attempt == 0 ? 500 : 1000, ct).ConfigureAwait(false);
+                var refreshed = await _client.GetItemAsync(ctx.Item.Id, ct).ConfigureAwait(false);
+                var src = refreshed.MediaSources?.FirstOrDefault(m => m.Id == ctx.Source?.Id) ?? refreshed.MediaSources?.FirstOrDefault();
+                var added = src?.MediaStreams
+                    .Where(m => m.Type == "Subtitle" && m.IsExternal && !before.Contains(StreamKey(m)))
+                    .OrderByDescending(m => Languages.Same(m.Language, c.Language))
+                    .FirstOrDefault();
+                if (src?.Id != null && added != null)
+                    return new SubtitleAttachResult
+                    {
+                        Source = _client.GetSubtitleUrl(ctx.Item.Id, src.Id, added),
+                        Language = Languages.Normalize(added.Language ?? c.Language),
+                        Title = c.ProviderName,
+                        UploadedToJellyfin = true,
+                    };
+            }
+            throw new InvalidOperationException("Jellyfin downloaded the subtitle, but it hasn't appeared on the item yet. It will be there the next time you play this.");
         }
 
         Directory.CreateDirectory(CacheDirectory);
@@ -220,13 +250,13 @@ public sealed class SubtitleService
         {
             List<SubtitleCandidate> results;
             try { results = await p.SearchAsync(ctx, language3, ct).ConfigureAwait(false); }
-            catch (Exception e) when (!ct.IsCancellationRequested) { Debug.WriteLine($"[subs] {p.Id} search failed: {e.Message}"); continue; }
+            catch (Exception e) when (!ct.IsCancellationRequested) { Log.Warn($"Subtitle search on {p.Id} failed: {e.Message}"); continue; }
             foreach (var c in results) c.Score = Score(c, ctx);
             // Acceptable: not machine translated, not forced-only, and for episodes not clearly a different episode.
             foreach (var best in results.Where(c => c.Score > -10 && !c.MachineTranslated && !c.Forced).OrderByDescending(c => c.Score).Take(2))
             {
                 try { return await DownloadAsync(best, ctx, ct).ConfigureAwait(false); }
-                catch (Exception e) when (!ct.IsCancellationRequested) { Debug.WriteLine($"[subs] {p.Id} download failed: {e.Message}"); }
+                catch (Exception e) when (!ct.IsCancellationRequested) { Log.Warn($"Subtitle download from {p.Id} failed: {e.Message}"); }
             }
         }
         return null;
