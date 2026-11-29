@@ -53,6 +53,12 @@ public sealed partial class MainWindow : Window
                 await App.Client.GetCurrentUserAsync();
                 _ = App.Client.ReportCapabilitiesAsync();
                 // Developer hooks for automated testing.
+                switch (Environment.GetEnvironmentVariable("WINFIN_DEV_PAGE"))
+                {
+                    case "settings": Navigate(typeof(SettingsPage)); break;
+                    case { Length: > 0 } p when p.StartsWith("search:"): Navigate(typeof(SearchPage), p[7..]); break;
+                    case { Length: > 0 } p when p.StartsWith("library:"): Navigate(typeof(LibraryPage), new LibraryArgs { ParentId = p[8..], Title = "Library", CollectionType = "tvshows" }); break;
+                }
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), openId);
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_PLAY") is { Length: > 0 } playId)
                     OpenPlayer(new PlayRequest { Item = await App.Client.GetItemAsync(playId) });
