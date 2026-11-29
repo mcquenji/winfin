@@ -132,6 +132,12 @@ public sealed unsafe partial class MpvD3D11Renderer : IDisposable
     {
         WaitHandle[] handles = [_wake, _stop];
         bool force = true;
+        MpvD3D11Fbo fbo = default;
+        var p = stackalloc MpvRenderParam[]
+        {
+            new(MpvRenderParamType.D3D11Fbo, (nint)(&fbo)),
+            new(MpvRenderParamType.Invalid, 0),
+        };
         while (true)
         {
             if (!force && WaitHandle.WaitAny(handles) == 1) break;
@@ -146,12 +152,7 @@ public sealed unsafe partial class MpvD3D11Renderer : IDisposable
 
             try
             {
-                var fbo = new MpvD3D11Fbo { Texture = _backBuffer!.NativePointer };
-                var p = stackalloc MpvRenderParam[]
-                {
-                    new(MpvRenderParamType.D3D11Fbo, (nint)(&fbo)),
-                    new(MpvRenderParamType.Invalid, 0),
-                };
+                fbo = new MpvD3D11Fbo { Texture = _backBuffer!.NativePointer };
                 int r = MpvNative.RenderContextRender(_renderCtx, p);
                 if (r < 0) Debug.WriteLine("[render] mpv render failed: " + MpvNative.Error(r));
                 var hr = _swapChain!.Present(1, PresentFlags.None);
