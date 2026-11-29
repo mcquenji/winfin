@@ -1,0 +1,11 @@
+# Changelog
+
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## 0.1.1 (2026-11-29)
+
+
+### Features
+
+* Fluent Jellyfin client with mpv direct play, anime subtitle handling and subtitle downloads ([04e8773](https://github.com/mcquenji/winfin/commit/04e877306f29bc33f8212ef302b05bbfc536af8b))
+* **player:** libmpv interop with D3D11 SwapChainPanel renderer ([d2e30ea](https://github.com/mcquenji/winfin/commit/d2e30ea03b536f9f8230a9de8a4e76778b4c1fe7))
