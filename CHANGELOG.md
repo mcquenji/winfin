@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.6](https://github.com/mcquenji/winfin/compare/v0.1.5...v0.1.6) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ui:** give popups solid backgrounds so video and page content no longer bleed through ([2fe5743](https://github.com/mcquenji/winfin/commit/2fe57436aa559262fadf5dc5a7d8dd85c4cbdaff))
+
 ## [0.1.5](https://github.com/mcquenji/winfin/compare/v0.1.4...v0.1.5) (2026-11-29)
 
 
