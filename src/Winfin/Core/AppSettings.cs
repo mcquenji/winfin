@@ -99,6 +99,9 @@ public sealed class AppSettings
 
     // ---- updates ----
     public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>Schema version for one-off migrations.</summary>
+    public int SettingsVersion { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -136,6 +139,23 @@ public sealed class SettingsService
             Current = new AppSettings();
         }
         Current.SeriesTracks ??= new();
+        Migrate();
+    }
+
+    private const int CurrentVersion = 2;
+
+    private void Migrate()
+    {
+        var s = Current;
+        if (s.SettingsVersion < 2)
+        {
+            // Up to 0.1.7, merely opening Settings saved the sliders' minimum values (scale 0.5, position 50),
+            // which made subtitles small and vertically centred. Restore the defaults for those exact values.
+            if (Math.Abs(s.SubtitleScale - 0.5) < 0.001) s.SubtitleScale = 1.0;
+            if (s.SubtitlePosition <= 50) s.SubtitlePosition = 100;
+        }
+        s.SubtitlePosition = Math.Clamp(s.SubtitlePosition, 50, 100);
+        s.SettingsVersion = CurrentVersion;
     }
 
     /// <summary>Debounced save; call after mutating <see cref="Current"/>.</summary>

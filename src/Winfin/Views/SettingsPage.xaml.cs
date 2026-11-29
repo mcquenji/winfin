@@ -30,7 +30,9 @@ public sealed partial class OrderedRow(string key, string label, ObservableColle
 public sealed partial class SettingsPage : Page
 {
     private static AppSettings S => App.Settings.Current;
-    private bool _loading;
+    // True until Load() has applied the saved values: controls coerce their initial values (e.g. a slider snapping
+    // to its Minimum) while the page is being created, and those must never be written back as user changes.
+    private bool _loading = true;
     private readonly ObservableCollection<OrderedRow> _audio = [];
     private readonly ObservableCollection<OrderedRow> _subs = [];
     private readonly ObservableCollection<OrderedRow> _providers = [];
