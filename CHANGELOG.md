@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.7](https://github.com/mcquenji/winfin/compare/v0.1.6...v0.1.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **subtitles:** replace the vertical position slider with a raise-only control starting at the bottom ([caa546e](https://github.com/mcquenji/winfin/commit/caa546e3b4fbfc227738e150b426beb5e7c72746))
+
 ## [0.1.6](https://github.com/mcquenji/winfin/compare/v0.1.5...v0.1.6) (2026-11-29)
 
 
