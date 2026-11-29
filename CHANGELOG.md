@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.4](https://github.com/mcquenji/winfin/compare/v0.1.3...v0.1.4) (2026-11-29)
+
+
+### Documentation
+
+* rewrite feature list for end users and redesign the landing page ([49de10f](https://github.com/mcquenji/winfin/commit/49de10ff0f6d81dd4fb81d3e905bb588d8aea746))
+
 ## [0.1.3](https://github.com/mcquenji/winfin/compare/v0.1.2...v0.1.3) (2026-11-29)
 
 
