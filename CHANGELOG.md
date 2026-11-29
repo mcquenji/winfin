@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.5](https://github.com/mcquenji/winfin/compare/v0.1.4...v0.1.5) (2026-11-29)
+
+
+### Features
+
+* **login:** copy the Quick Connect code and open the server's Quick Connect page automatically ([8828009](https://github.com/mcquenji/winfin/commit/88280096c8e7ac7ff39362b71968877219fefe53))
+
 ## [0.1.4](https://github.com/mcquenji/winfin/compare/v0.1.3...v0.1.4) (2026-11-29)
 
 
