@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.12](https://github.com/mcquenji/winfin/compare/v0.1.11...v0.1.12) (2026-11-29)
+
+
+### Features
+
+* **ui:** refine item hero, cards, player overlay, dialogs and empty states ([119a04f](https://github.com/mcquenji/winfin/commit/119a04fdc79d7ab3c485e6b965981508fff766a5))
+
+
+### Bug Fixes
+
+* **player:** allocate mpv render params once instead of per frame ([64be5b1](https://github.com/mcquenji/winfin/commit/64be5b1bbcf4061285f413eb3932d990b9e00a50))
+
 ## [0.1.11](https://github.com/mcquenji/winfin/compare/v0.1.10...v0.1.11) (2026-11-29)
 
 
