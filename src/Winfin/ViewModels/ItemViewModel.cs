@@ -19,7 +19,7 @@ public sealed partial class ItemViewModel : ObservableObject
     }
 
     public string Id => Item.Id;
-    public string Title => Item.IsEpisode && _landscapeSeriesArt ? Item.SeriesName ?? Item.Name ?? "" : Item.Name ?? "";
+    public string Title => Item.IsEpisode ? Item.SeriesName ?? Item.Name ?? "" : Item.Name ?? "";
 
     public string Subtitle
     {
@@ -28,7 +28,7 @@ public sealed partial class ItemViewModel : ObservableObject
             if (Item.IsEpisode)
             {
                 var code = EpisodeCode(Item);
-                return _landscapeSeriesArt ? $"{code} · {Item.Name}" : code;
+                return $"{code} · {Item.Name}";
             }
             if (Item.IsSeries)
             {
@@ -49,7 +49,9 @@ public sealed partial class ItemViewModel : ObservableObject
     }
 
     private ImageSource? _poster, _landscape;
-    public ImageSource? Poster => _poster ??= Load(App.Client.PrimaryImage(Item, 320), 240);
+    public ImageSource? Poster => _poster ??= Load(Item.IsEpisode && Item.SeriesId != null && Item.SeriesPrimaryImageTag != null
+        ? App.Client.ImageUrl(Item.SeriesId, "Primary", Item.SeriesPrimaryImageTag, 320)
+        : App.Client.PrimaryImage(Item, 320), 240);
     public ImageSource? Landscape => _landscape ??= Load(App.Client.LandscapeImage(Item, 560), 440);
 
     public static ImageSource? Load(string? url, int decodeWidth)
