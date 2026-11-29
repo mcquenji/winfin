@@ -1,0 +1,18 @@
+{
+  "bumpFiles": [{ "filename": "version.txt", "type": "plain-text" }],
+  "packageFiles": [{ "filename": "version.txt", "type": "plain-text" }],
+  "tagPrefix": "v",
+  "releaseCommitMessageFormat": "chore(release): {{currentTag}}",
+  "types": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance" },
+    { "type": "refactor", "section": "Refactoring" },
+    { "type": "docs", "section": "Documentation" },
+    { "type": "ci", "hidden": true },
+    { "type": "build", "hidden": true },
+    { "type": "chore", "hidden": true },
+    { "type": "style", "hidden": true },
+    { "type": "test", "hidden": true }
+  ]
+}

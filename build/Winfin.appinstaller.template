@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppInstaller
+    Uri="https://winfin.mcquenji.dev/Winfin.appinstaller"
+    Version="{{VERSION}}"
+    xmlns="http://schemas.microsoft.com/appx/appinstaller/2021">
+  <MainPackage
+      Name="McQuenji.Winfin"
+      Publisher="CN=mcquenji"
+      Version="{{VERSION}}"
+      ProcessorArchitecture="x64"
+      Uri="https://winfin.mcquenji.dev/Winfin.msix" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="0" ShowPrompt="true" UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+    <ForceUpdateFromAnyVersion>true</ForceUpdateFromAnyVersion>
+  </UpdateSettings>
+</AppInstaller>
