@@ -208,7 +208,7 @@ public sealed partial class PlayerPage : Page
         O("sub-border-size", S.SubtitleBorderSize.ToString(CultureInfo.InvariantCulture));
         O("sub-shadow-offset", S.SubtitleShadowOffset.ToString(CultureInfo.InvariantCulture));
         if (S.SubtitleBackgroundBox) { O("sub-border-style", "opaque-box"); O("sub-back-color", "#99000000"); }
-        O("sub-pos", S.SubtitlePosition.ToString(CultureInfo.InvariantCulture));
+        O("sub-pos", Math.Clamp(S.SubtitlePosition, 50, 100).ToString(CultureInfo.InvariantCulture));
         O("blend-subtitles", S.SubtitleBlendWithVideo || S.SmoothMotion ? "video" : "no");
         O("sub-fix-timing", "no");
         O("alang", string.Join(',', S.AudioLanguages.Select(l => Languages.To2(l) is string c2 ? $"{l},{c2}" : l)));
@@ -971,7 +971,7 @@ public sealed partial class PlayerPage : Page
         _subOptionsInit = true;
         SubDelayText.Text = $"Delay: {_mpv.SubDelay:+0.0;-0.0;0.0} s";
         SubScaleSlider.Value = _mpv.GetDouble("sub-scale") ?? 1;
-        SubPosSlider.Value = _mpv.GetDouble("sub-pos") ?? 100;
+        SubPosSlider.Value = 100 - (_mpv.GetDouble("sub-pos") ?? 100);
         var ov = _mpv.GetString("sub-ass-override") ?? "scale";
         AssOverrideBox.SelectedItem = AssOverrideBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == ov) ?? AssOverrideBox.Items[1];
         _subOptionsInit = false;
@@ -987,7 +987,7 @@ public sealed partial class PlayerPage : Page
     }
 
     private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue); }
-    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-pos", Math.Round(e.NewValue)); }
+    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-pos", 100 - Math.Round(e.NewValue)); }
 
     private void AssOverride_Changed(object sender, SelectionChangedEventArgs e)
     {

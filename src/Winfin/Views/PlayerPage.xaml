@@ -178,7 +178,7 @@
                                             </StackPanel>
                                         </StackPanel>
                                         <Slider x:Name="SubScaleSlider" Header="Size" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" ValueChanged="SubScale_Changed" />
-                                        <Slider x:Name="SubPosSlider" Header="Vertical position" Minimum="50" Maximum="150" StepFrequency="1" ValueChanged="SubPos_Changed" />
+                                        <Slider x:Name="SubPosSlider" Header="Raise subtitles (signs and top lines stay put)" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="SubPos_Changed" />
                                         <ComboBox x:Name="AssOverrideBox" Header="Styled (ASS) subtitles" HorizontalAlignment="Stretch" SelectionChanged="AssOverride_Changed">
                                             <ComboBoxItem Content="Keep original styling" Tag="no" />
                                             <ComboBoxItem Content="Original styling, scaled" Tag="scale" />

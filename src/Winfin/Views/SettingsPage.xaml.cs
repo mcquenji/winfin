@@ -83,7 +83,7 @@ public sealed partial class SettingsPage : Page
         BorderSlider.Value = S.SubtitleBorderSize;
         ShadowSlider.Value = S.SubtitleShadowOffset;
         BoxToggle.IsOn = S.SubtitleBackgroundBox;
-        PosSlider.Value = S.SubtitlePosition;
+        PosSlider.Value = 100 - S.SubtitlePosition;
         BlendToggle.IsOn = S.SubtitleBlendWithVideo;
         TextColorButton.Background = new SolidColorBrush(ParseColor(S.SubtitleColor));
         BorderColorButton.Background = new SolidColorBrush(ParseColor(S.SubtitleBorderColor));
@@ -209,7 +209,7 @@ public sealed partial class SettingsPage : Page
         if (ReferenceEquals(sender, ScaleSlider)) S.SubtitleScale = Math.Round(e.NewValue, 2);
         else if (ReferenceEquals(sender, BorderSlider)) S.SubtitleBorderSize = Math.Round(e.NewValue, 1);
         else if (ReferenceEquals(sender, ShadowSlider)) S.SubtitleShadowOffset = Math.Round(e.NewValue, 1);
-        else if (ReferenceEquals(sender, PosSlider)) S.SubtitlePosition = (int)e.NewValue;
+        else if (ReferenceEquals(sender, PosSlider)) S.SubtitlePosition = 100 - (int)e.NewValue;
         App.Settings.Save();
     }
 

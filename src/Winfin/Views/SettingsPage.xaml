@@ -123,8 +123,8 @@
                     <tk:SettingsCard Header="Background box">
                         <ToggleSwitch x:Name="BoxToggle" Toggled="Setting_Changed" />
                     </tk:SettingsCard>
-                    <tk:SettingsCard Header="Vertical position" Description="100 is the bottom of the video.">
-                        <Slider x:Name="PosSlider" Minimum="50" Maximum="150" StepFrequency="1" Width="240" ValueChanged="Slider_Changed" />
+                    <tk:SettingsCard Header="Raise subtitles" Description="Moves regular dialogue up from the bottom of the picture. Signs and lines the subtitle file places at the top stay where they are.">
+                        <Slider x:Name="PosSlider" Minimum="0" Maximum="50" StepFrequency="1" Width="240" ValueChanged="Slider_Changed" />
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Render subtitles at video resolution" Description="Blends subtitles into the video. Slightly softer but faster, and required for smooth motion.">
                         <ToggleSwitch x:Name="BlendToggle" Toggled="Setting_Changed" />
