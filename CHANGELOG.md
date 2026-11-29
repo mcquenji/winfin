@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.3](https://github.com/mcquenji/winfin/compare/v0.1.2...v0.1.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ui:** show series poster and episode code for episodes in poster rows ([13c04f4](https://github.com/mcquenji/winfin/commit/13c04f46d2c1a6c39ca084e3d9613e6f54fb9231))
+
 ## [0.1.2](https://github.com/mcquenji/winfin/compare/v0.1.1...v0.1.2) (2026-11-29)
 
 
