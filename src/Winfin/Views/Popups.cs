@@ -15,28 +15,32 @@ public static partial class Popups
 {
     public static T Acrylic<T>(T flyout) where T : FlyoutBase
     {
-        flyout.SystemBackdrop = new DesktopAcrylicBackdrop();
-        flyout.ShouldConstrainToRootBounds = false; // windowed popup, required for a system backdrop
-        // The backdrop fills the popups own (rectangular) window: ask DWM to round it like other Windows 11 popups.
-        flyout.Opened += (_, _) => RoundPopupWindows();
         var theme = App.Window?.CurrentTheme ?? ElementTheme.Default;
         switch (flyout)
         {
             case MenuFlyout menu:
-                menu.MenuFlyoutPresenterStyle = PresenterStyle(typeof(MenuFlyoutPresenter), theme, menu.MenuFlyoutPresenterStyle);
+                // Menus size their popup window to the menu itself, so the system backdrop fits exactly.
+                flyout.SystemBackdrop = new DesktopAcrylicBackdrop();
+                flyout.ShouldConstrainToRootBounds = false; // windowed popup, required for a system backdrop
+                flyout.Opened += (_, _) => RoundPopupWindows();
+                menu.MenuFlyoutPresenterStyle = PresenterStyle(typeof(MenuFlyoutPresenter), theme, menu.MenuFlyoutPresenterStyle, Microsoft.UI.Colors.Transparent);
                 break;
             case Flyout f:
-                f.FlyoutPresenterStyle = PresenterStyle(typeof(FlyoutPresenter), theme, f.FlyoutPresenterStyle);
+                // Flyout popup windows are larger than the panel (room for the shadow), so a system backdrop would
+                // paint a translucent ring around it. Use a rounded, nearly opaque theme surface instead; in-app
+                // acrylic isn't an option because it can't sample the video swap chain.
+                var surface = theme == ElementTheme.Dark ? Windows.UI.Color.FromArgb(0xF5, 0x2B, 0x2B, 0x2B) : Windows.UI.Color.FromArgb(0xF7, 0xF9, 0xF9, 0xF9);
+                f.FlyoutPresenterStyle = PresenterStyle(typeof(FlyoutPresenter), theme, f.FlyoutPresenterStyle, surface);
                 break;
         }
         return flyout;
     }
 
-    private static Style PresenterStyle(Type target, ElementTheme theme, Style? basedOn)
+    private static Style PresenterStyle(Type target, ElementTheme theme, Style? basedOn, Windows.UI.Color background)
     {
         var style = new Style(target);
         if (basedOn != null && basedOn.TargetType == target) style.BasedOn = basedOn;
-        style.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent)));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(background)));
         style.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, theme));
         return style;
     }

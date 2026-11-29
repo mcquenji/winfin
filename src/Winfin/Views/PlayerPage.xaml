@@ -4,10 +4,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     RequestedTheme="Dark"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False"
     Background="Black">
 
 
-    <Grid x:Name="Root" Background="Black" IsTabStop="True" UseSystemFocusVisuals="False"
+    <Grid x:Name="Root" Background="Black"
           PointerMoved="Root_PointerMoved" PointerExited="Root_PointerExited">
 
         <SwapChainPanel x:Name="VideoPanel" Tapped="Video_Tapped" DoubleTapped="Video_DoubleTapped" PointerWheelChanged="Video_PointerWheelChanged" />

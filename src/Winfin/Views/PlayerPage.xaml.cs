@@ -27,6 +27,8 @@ public sealed partial class PlayerPage : Page
 
     private MpvPlayer? _mpv;
     private MpvD3D11Renderer? _renderer;
+    private MediaSession? _media;
+    private bool? _mediaPlaying;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
     // current item
@@ -70,7 +72,11 @@ public sealed partial class PlayerPage : Page
     {
         InitializeComponent();
         _timer.Tick += Timer_Tick;
-        Root.AddHandler(KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        // Keys are handled on the page (a focusable control); a Grid can never hold keyboard focus.
+        AddHandler(KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        // Any click inside the player (video, controls) brings keyboard focus back to the player.
+        Root.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => FocusPlayer()), true);
+        Loaded += (_, _) => FocusPlayer();
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _dragging = true), true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
@@ -78,9 +84,9 @@ public sealed partial class PlayerPage : Page
         Popups.Acrylic(VolumeFlyout);
         Popups.Acrylic(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
-        VolumeFlyout.Closed += (_, _) => _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+        VolumeFlyout.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
         SubOptionsFlyout.Opened += (_, _) => _flyoutsOpen++;
-        SubOptionsFlyout.Closed += (_, _) => _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+        SubOptionsFlyout.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
     }
 
     // =================================================================== lifecycle
@@ -117,8 +123,9 @@ public sealed partial class PlayerPage : Page
                 ShowError("Video output failed to initialize: " + ex.Message);
                 return;
             }
-            Root.Focus(FocusState.Programmatic);
+            FocusPlayer();
             _timer.Start();
+            StartMediaSession();
             _ = StartItemAsync(req.Item, req.StartTicks, req.MediaSourceId);
         }
 
@@ -151,6 +158,8 @@ public sealed partial class PlayerPage : Page
             S.Volume = _mpv.Volume;
             App.Settings.Save();
         }
+        _media?.Dispose();
+        _media = null;
         _renderer?.Dispose();
         _renderer = null;
         MpvD3D11Renderer.DetachPanel(VideoPanel);
@@ -259,6 +268,7 @@ public sealed partial class PlayerPage : Page
         _autoSkipped.Clear();
         _externalSubIndex.Clear();
         _segments = [];
+        _serverSegments = [];
         _chapters = [];
         _trick = null;
         _trickTiles.Clear();
@@ -324,6 +334,8 @@ public sealed partial class PlayerPage : Page
             SubtitleText.Text = _item.ProductionYear?.ToString() ?? "";
         }
         App.Window.SetTitleText(TitleFor(_item));
+        _mediaPlaying = null;
+        _media?.SetMetadata(TitleText.Text, SubtitleText.Text, App.Client.PrimaryImage(_item, 400) ?? App.Client.LandscapeImage(_item, 400));
     }
 
     private async Task OnFileLoadedAsync()
@@ -340,6 +352,7 @@ public sealed partial class PlayerPage : Page
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         _chapters = Chapter.ParseList(_mpv.GetString("chapter-list"));
         DrawChapters();
+        RebuildSegments();
         var audio = TrackSelector.PickAudio(_tracks, S, SeriesMemory());
         if (audio != null) _mpv.SetProperty("aid", audio.Id.ToString());
         ApplySubtitleSelection(audio, "embedded");
@@ -371,6 +384,8 @@ public sealed partial class PlayerPage : Page
         if (ct.IsCancellationRequested || _mpv == null || _item != item) return;
         if (externals.Count > 0)
             Log.Info($"Loaded {externals.Count} server subtitle(s) in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
+
+        RebuildSegments(); // server subtitles can confirm/deny intro and credits chapters
 
         // 3) Only now (everything known) decide whether anything needs downloading, so nothing gets downloaded twice.
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
@@ -428,8 +443,45 @@ public sealed partial class PlayerPage : Page
 
     private async Task LoadSegmentsAsync(string itemId, CancellationToken ct)
     {
-        try { _segments = await App.Client.GetMediaSegmentsAsync(itemId, ct); }
-        catch { }
+        try { _serverSegments = await App.Client.GetMediaSegmentsAsync(itemId, ct); }
+        catch { _serverSegments = []; }
+        RebuildSegments();
+    }
+
+    private List<MediaSegmentDto> _serverSegments = [];
+
+    /// <summary>
+    /// Server media segments, completed with intro/credits/preview found from the file's chapters for every type the
+    /// server doesn't provide.
+    /// </summary>
+    private void RebuildSegments()
+    {
+        var segments = new List<MediaSegmentDto>(_serverSegments);
+        if (S.DetectSegmentsFromChapters && _mpv != null && _chapters.Count >= 3)
+        {
+            var cues = DialogueCueTimes();
+            Func<double, double, int>? lines = cues == null ? null : (a, b) => cues.Count(t => t >= a && t < b);
+            var detected = ChapterSegments.Detect(_chapters, _mpv.Duration, lines);
+            foreach (var d in detected.Where(d => _serverSegments.All(s => s.Type != d.Type)))
+                segments.Add(d);
+            if (detected.Count > 0 && _segments.Count(s => s.Id?.StartsWith("chapter-") == true) != detected.Count)
+                Log.Info("Chapter segments: " + string.Join(", ", detected.Select(d => $"{d.Type} {d.StartTicks / TicksPerSecond}-{d.EndTicks / TicksPerSecond}s"))
+                         + (cues == null ? " (length/position only)" : $" (checked against {cues.Count} dialogue lines)"));
+        }
+        _segments = segments;
+    }
+
+    /// <summary>Dialogue cue times from a local text subtitle (full dialogue, not signs) if one is available.</summary>
+    private List<double>? DialogueCueTimes()
+    {
+        var file = _tracks
+            .Where(t => t.Type == "sub" && !t.IsSigns && !t.IsBitmap && t.ExternalFilename != null && File.Exists(t.ExternalFilename))
+            .OrderByDescending(t => t.Selected)
+            .Select(t => t.ExternalFilename!)
+            .FirstOrDefault();
+        if (file == null) return null;
+        var cues = ChapterSegments.ReadCueTimes(file);
+        return cues.Count >= 20 ? cues : null;
     }
 
     private async Task LoadNeighboursAsync(BaseItemDto item, CancellationToken ct)
@@ -444,6 +496,7 @@ public sealed partial class PlayerPage : Page
             _prev = i > 0 ? eps[i - 1] : null;
             _next = i + 1 < eps.Count ? eps[i + 1] : null;
             PrevButton.IsEnabled = _prev != null;
+            _media?.SetNavigation(_prev != null, _next != null);
             NextButton.IsEnabled = _next != null;
             if (_next != null)
             {
@@ -561,6 +614,12 @@ public sealed partial class PlayerPage : Page
         PlayPauseIcon.Glyph = mpv.Paused ? "" : "";
         VolumeIcon.Glyph = mpv.Muted ? "" : mpv.Volume < 1 ? "" : mpv.Volume < 34 ? "" : mpv.Volume < 67 ? "" : "";
         SpeedText.Text = mpv.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
+        if (_media != null && _fileLoaded)
+        {
+            bool playing = !mpv.Paused;
+            if (_mediaPlaying != playing) { _mediaPlaying = playing; _media.SetState(playing); _media.SetTimeline(pos, dur, force: true); }
+            else _media.SetTimeline(pos, dur);
+        }
 
         if (dur > 0)
         {
@@ -581,7 +640,7 @@ public sealed partial class PlayerPage : Page
             _tracksVersion = mpv.TracksVersion;
             _tracks = MpvTrack.ParseList(mpv.TrackListJson);
             var chapters = Chapter.ParseList(mpv.ChapterListJson);
-            if (chapters.Count != _chapters.Count) { _chapters = chapters; DrawChapters(); }
+            if (chapters.Count != _chapters.Count) { _chapters = chapters; DrawChapters(); RebuildSegments(); }
         }
 
         UpdateSegments(pos, dur);
@@ -614,11 +673,42 @@ public sealed partial class PlayerPage : Page
         ShowCursor(visible);
     }
 
+    private void StartMediaSession()
+    {
+        try
+        {
+            var m = new MediaSession();
+            void Ui(Action a) => DispatcherQueue.TryEnqueue(() => { if (_mpv != null) a(); });
+            m.PlayRequested += () => Ui(() => _mpv!.SetProperty("pause", false));
+            m.PauseRequested += () => Ui(() => _mpv!.SetProperty("pause", true));
+            m.StopRequested += () => Ui(() => App.Window.ClosePlayer());
+            m.NextRequested += () => Ui(() => _ = PlayNeighbourAsync(_next));
+            m.PreviousRequested += () => Ui(() => _ = PlayNeighbourAsync(_prev));
+            m.SeekRelativeRequested += s => Ui(() => SeekRelative(s));
+            m.SeekToRequested += t => Ui(() => SeekTo(t.TotalSeconds));
+            _media = m;
+        }
+        catch (Exception e) { Log.Warn("Windows media controls unavailable: " + e.Message); }
+    }
+
+    private bool _focusLogged;
+
+    /// <summary>Gives the player keyboard focus so shortcuts work (unless a text box inside a dialog has it).</summary>
+    private void FocusPlayer()
+    {
+        if (_flyoutsOpen > 0) return;
+        bool ok = Focus(FocusState.Programmatic);
+        if (!_focusLogged) { _focusLogged = true; Log.Info($"Player keyboard focus: {(ok ? "ok" : "failed")}"); }
+    }
+
     private void ShowCursor(bool show)
     {
         if (show == !_cursorHidden) return;
         _cursorHidden = !show;
-        NativeShowCursor(show);
+        // WinUI owns the cursor: Win32 ShowCursor has no effect, so swap in a fully transparent cursor instead.
+        ProtectedCursor = show ? null : BlankCursor.Value;
+        // WinUI applies ProtectedCursor on the next mouse event; hide it right now as well.
+        if (!show && _blankHCursor != 0) SetCursor(_blankHCursor);
     }
 
     // =================================================================== segments / up next
@@ -875,7 +965,7 @@ public sealed partial class PlayerPage : Page
     {
         var menu = Popups.Acrylic(new MenuFlyout { Placement = FlyoutPlacementMode.Top });
         menu.Opened += (_, _) => _flyoutsOpen++;
-        menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); Root.Focus(FocusState.Programmatic); };
+        menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
         return menu;
     }
 
@@ -987,7 +1077,7 @@ public sealed partial class PlayerPage : Page
         {
             _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
             if (!wasPaused) _mpv?.SetProperty("pause", false);
-            Root.Focus(FocusState.Programmatic);
+            FocusPlayer();
         }
     }
 
@@ -1155,8 +1245,34 @@ public sealed partial class PlayerPage : Page
         finally { ReleaseDC(0, hdc); }
     }
 
-    [DllImport("user32.dll", EntryPoint = "ShowCursor")] private static extern int ShowCursorNative(bool show);
-    private static void NativeShowCursor(bool show) => ShowCursorNative(show);
+    private static readonly Lazy<InputCursor?> BlankCursor = new(CreateBlankCursor);
+    private static nint _blankHCursor;
+    [DllImport("user32.dll")] private static extern nint SetCursor(nint cursor);
+
+    /// <summary>A 32x32 cursor with every pixel transparent, wrapped through IInputCursorStaticsInterop.CreateFromHCursor.</summary>
+    private static unsafe InputCursor? CreateBlankCursor()
+    {
+        try
+        {
+            var andMask = new byte[128]; Array.Fill(andMask, (byte)0xFF); // AND 1 + XOR 0 = transparent
+            var xorMask = new byte[128];
+            nint hcursor;
+            fixed (byte* a = andMask, x = xorMask) hcursor = CreateCursor(GetModuleHandleW(0), 0, 0, 32, 32, a, x);
+            if (hcursor == 0) return null;
+            _blankHCursor = hcursor;
+            var factory = WinRT.ActivationFactory.Get("Microsoft.UI.Input.InputCursor", new Guid("ac6f5065-90c4-46ce-beb7-05e138e54117"));
+            nint thisPtr = factory.ThisPtr, result = 0;
+            var vtbl = *(nint**)thisPtr;
+            int hr = ((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)vtbl[6])(thisPtr, hcursor, &result); // CreateFromHCursor
+            if (hr < 0 || result == 0) return null;
+            try { return InputCursor.FromAbi(result); }
+            finally { Marshal.Release(result); }
+        }
+        catch (Exception e) { Log.Warn("Blank cursor unavailable: " + e.Message); return null; }
+    }
+
+    [DllImport("user32.dll")] private static extern unsafe nint CreateCursor(nint instance, int hotX, int hotY, int width, int height, byte* andPlane, byte* xorPlane);
+    [DllImport("kernel32.dll")] private static extern nint GetModuleHandleW(nint name);
     [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint hdc);
     [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(nint hdc, int index);

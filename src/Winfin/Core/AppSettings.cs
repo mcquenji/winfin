@@ -83,6 +83,7 @@ public sealed class AppSettings
     public bool AutoSkipCredits { get; set; }
     public bool AutoSkipRecap { get; set; }
     public bool AutoSkipPreview { get; set; }
+    public bool DetectSegmentsFromChapters { get; set; } = true;
     public bool StartFullscreen { get; set; }
     public string ExtraMpvOptions { get; set; } = "";
 

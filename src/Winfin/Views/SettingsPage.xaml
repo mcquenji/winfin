@@ -247,7 +247,7 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (server 10.10+, for example from the Intro Skipper plugin).">
+            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (e.g. from the Intro Skipper plugin), or the file's chapters as a fallback.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEB9D;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard Header="Show skip buttons"><ToggleSwitch x:Name="SkipButtonsToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
@@ -257,6 +257,7 @@
                         <ToggleSwitch x:Name="AutoCreditsToggle" Toggled="Setting_Changed" />
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Skip previews automatically"><ToggleSwitch x:Name="AutoPreviewToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                    <tk:SettingsCard Header="Find intros and credits from chapters" Description="When the server has no intro/credits info, Winfin looks at the file's chapters: their names, a typical ~90 s opening/ending length near the start or end, and whether anyone is talking in them."><ToggleSwitch x:Name="ChapterDetectToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
             <tk:SettingsExpander Header="Advanced mpv options" Description="One option per line (key=value). Applied after Winfin's own settings. For experts.">

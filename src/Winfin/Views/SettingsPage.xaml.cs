@@ -124,6 +124,7 @@ public sealed partial class SettingsPage : Page
         AutoRecapToggle.IsOn = S.AutoSkipRecap;
         AutoCreditsToggle.IsOn = S.AutoSkipCredits;
         AutoPreviewToggle.IsOn = S.AutoSkipPreview;
+        ChapterDetectToggle.IsOn = S.DetectSegmentsFromChapters;
         ExtraOptionsBox.Text = S.ExtraMpvOptions;
 
         Select(ThemeBox, S.Theme.ToString());
@@ -188,6 +189,7 @@ public sealed partial class SettingsPage : Page
         S.AutoSkipRecap = AutoRecapToggle.IsOn;
         S.AutoSkipCredits = AutoCreditsToggle.IsOn;
         S.AutoSkipPreview = AutoPreviewToggle.IsOn;
+        S.DetectSegmentsFromChapters = ChapterDetectToggle.IsOn;
 
         S.Theme = Enum.Parse<AppTheme>(TagOf(ThemeBox));
         S.CheckForUpdates = UpdatesToggle.IsOn;
