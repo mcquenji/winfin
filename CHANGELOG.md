@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.2](https://github.com/mcquenji/winfin/compare/v0.1.1...v0.1.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **player:** map embedded tracks to Jellyfin stream indices correctly and polish player UI ([146c852](https://github.com/mcquenji/winfin/commit/146c852536df6f83c14b60de83e5d42e06bba34d))
+
 ## 0.1.1 (2026-11-29)
 
 
