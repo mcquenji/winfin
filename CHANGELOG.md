@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.11](https://github.com/mcquenji/winfin/compare/v0.1.10...v0.1.11) (2026-11-29)
+
+
+### Features
+
+* **player:** Windows media controls, intro/credits detection from chapters, working shortcuts and cursor hiding ([3232d54](https://github.com/mcquenji/winfin/commit/3232d548fe47c44a0c8b2d27b5333e532f5968bc))
+
 ## [0.1.10](https://github.com/mcquenji/winfin/compare/v0.1.9...v0.1.10) (2026-11-29)
 
 
