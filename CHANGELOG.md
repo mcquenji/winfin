@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.10](https://github.com/mcquenji/winfin/compare/v0.1.9...v0.1.10) (2026-11-29)
+
+
+### Bug Fixes
+
+* **subtitles:** pick tracks instantly, load server subtitles in parallel with a local cache, fetch provider subtitles directly ([93f52ed](https://github.com/mcquenji/winfin/commit/93f52ed6756157c0e53febbdbe1c328c34e2b321))
+
 ## [0.1.9](https://github.com/mcquenji/winfin/compare/v0.1.8...v0.1.9) (2026-11-29)
 
 
