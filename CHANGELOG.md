@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.8](https://github.com/mcquenji/winfin/compare/v0.1.7...v0.1.8) (2026-11-29)
+
+
+### Bug Fixes
+
+* **settings:** stop the settings page from overwriting saved values when it opens ([038687f](https://github.com/mcquenji/winfin/commit/038687f7e086f757c601f74dcbf066abf1f980a7))
+
 ## [0.1.7](https://github.com/mcquenji/winfin/compare/v0.1.6...v0.1.7) (2026-11-29)
 
 
