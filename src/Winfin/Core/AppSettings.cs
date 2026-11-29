@@ -1,0 +1,165 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Winfin.Core;
+
+public enum SubtitleMode
+{
+    /// <summary>Show subtitles when the audio isn't in one of your subtitle languages; otherwise only signs/forced.</summary>
+    Smart,
+    /// <summary>Always show subtitles in your preferred language.</summary>
+    Always,
+    /// <summary>Only forced / signs &amp; songs tracks.</summary>
+    OnlyForced,
+    /// <summary>Follow the file's default flags.</summary>
+    FileDefault,
+    /// <summary>Never show subtitles automatically.</summary>
+    Off,
+}
+
+public enum QualityProfile { Fast, Balanced, HighQuality }
+public enum AppTheme { System, Light, Dark }
+public enum AssOverride { Keep, Scale, Force }
+
+public sealed class SeriesTrackMemory
+{
+    public string? AudioLanguage { get; set; }
+    public string? AudioTitle { get; set; }
+    /// <summary>"off" when the user turned subtitles off for this series.</summary>
+    public string? SubtitleLanguage { get; set; }
+    public string? SubtitleTitle { get; set; }
+    public bool SubtitleSigns { get; set; }
+}
+
+public sealed class AppSettings
+{
+    // ---- account ----
+    public string? ServerUrl { get; set; }
+    public string? ServerId { get; set; }
+    public string? ServerName { get; set; }
+    public string? UserId { get; set; }
+    public string? UserName { get; set; }
+    public string DeviceId { get; set; } = Guid.NewGuid().ToString("N");
+
+    // ---- appearance ----
+    public AppTheme Theme { get; set; } = AppTheme.System;
+
+    // ---- languages ----
+    public List<string> AudioLanguages { get; set; } = ["jpn", "eng"];
+    public List<string> SubtitleLanguages { get; set; } = ["eng"];
+    public SubtitleMode SubtitleMode { get; set; } = SubtitleMode.Smart;
+    public bool PreferFullSubtitles { get; set; } = true;
+    public bool PreferStyledSubtitles { get; set; } = true;
+    public bool AvoidHearingImpaired { get; set; } = true;
+    public bool RememberSeriesTracks { get; set; } = true;
+    public Dictionary<string, SeriesTrackMemory> SeriesTracks { get; set; } = new();
+
+    // ---- subtitle appearance (applies to plain text subs, and ASS when overridden) ----
+    public AssOverride AssOverride { get; set; } = AssOverride.Scale;
+    public double SubtitleScale { get; set; } = 1.0;
+    public string SubtitleFont { get; set; } = "Segoe UI Semibold";
+    public int SubtitleFontSize { get; set; } = 44;
+    public string SubtitleColor { get; set; } = "#FFFFFFFF";
+    public string SubtitleBorderColor { get; set; } = "#FF000000";
+    public double SubtitleBorderSize { get; set; } = 2.6;
+    public double SubtitleShadowOffset { get; set; } = 1.0;
+    public bool SubtitleBackgroundBox { get; set; }
+    public int SubtitlePosition { get; set; } = 100;
+    public bool SubtitleBlendWithVideo { get; set; }
+
+    // ---- playback ----
+    public string HardwareDecoding { get; set; } = "auto";
+    public QualityProfile Quality { get; set; } = QualityProfile.HighQuality;
+    public bool Deband { get; set; } = true;
+    public bool SmoothMotion { get; set; }
+    public int CacheMegabytes { get; set; } = 512;
+    public int ReadaheadSeconds { get; set; } = 120;
+    public double Volume { get; set; } = 100;
+    public int SeekStepSeconds { get; set; } = 10;
+    public bool AutoPlayNextEpisode { get; set; } = true;
+    public int NextEpisodeCountdownSeconds { get; set; } = 10;
+    public bool ShowSkipButtons { get; set; } = true;
+    public bool AutoSkipIntro { get; set; }
+    public bool AutoSkipCredits { get; set; }
+    public bool AutoSkipRecap { get; set; }
+    public bool AutoSkipPreview { get; set; }
+    public bool StartFullscreen { get; set; }
+    public string ExtraMpvOptions { get; set; } = "";
+
+    // ---- subtitle downloads ----
+    public bool AutoDownloadSubtitles { get; set; } = true;
+    public bool UploadDownloadedSubtitles { get; set; } = true;
+    public bool JellyfinProviderEnabled { get; set; } = true;
+    public bool JimakuEnabled { get; set; }
+    public bool JimakuAnimeOnly { get; set; } = true;
+    public bool OpenSubtitlesEnabled { get; set; }
+    public string? OpenSubtitlesUsername { get; set; }
+    public bool SubDlEnabled { get; set; }
+    public List<string> ProviderOrder { get; set; } = ["jellyfin", "jimaku", "opensubtitles", "subdl"];
+
+    // ---- updates ----
+    public bool CheckForUpdates { get; set; } = true;
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(AppSettings))]
+internal partial class SettingsJsonContext : JsonSerializerContext;
+
+public sealed class SettingsService
+{
+    private readonly string _path;
+    private readonly Lock _lock = new();
+    private Timer? _saveTimer;
+
+    public AppSettings Current { get; private set; } = new();
+    public event Action? Changed;
+
+    public static string DataDirectory { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Winfin");
+
+    public SettingsService()
+    {
+        Directory.CreateDirectory(DataDirectory);
+        _path = Path.Combine(DataDirectory, "settings.json");
+        Load();
+    }
+
+    private void Load()
+    {
+        try
+        {
+            if (File.Exists(_path))
+                Current = JsonSerializer.Deserialize(File.ReadAllText(_path), SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+        }
+        catch
+        {
+            try { File.Copy(_path, _path + ".broken", true); } catch { }
+            Current = new AppSettings();
+        }
+        Current.SeriesTracks ??= new();
+    }
+
+    /// <summary>Debounced save; call after mutating <see cref="Current"/>.</summary>
+    public void Save()
+    {
+        lock (_lock)
+        {
+            _saveTimer?.Dispose();
+            _saveTimer = new Timer(_ => SaveNow(), null, 400, Timeout.Infinite);
+        }
+        Changed?.Invoke();
+    }
+
+    public void SaveNow()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                var tmp = _path + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings));
+                File.Move(tmp, _path, true);
+            }
+            catch { }
+        }
+    }
+}

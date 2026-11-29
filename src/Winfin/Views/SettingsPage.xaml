@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Winfin.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    xmlns:local="using:Winfin.Views"
+    Background="Transparent">
+
+    <Page.Resources>
+        <x:Double x:Key="SettingsCardSpacing">4</x:Double>
+        <DataTemplate x:Key="OrderedRowTemplate" x:DataType="local:OrderedRow">
+            <Grid Padding="0,4" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="28" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Position, Mode=OneWay}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Click="{x:Bind Up}" ToolTipService.ToolTip="Move up" Padding="8,4"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+                <Button Grid.Column="3" Click="{x:Bind Down}" ToolTipService.ToolTip="Move down" Padding="8,4"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+                <Button Grid.Column="4" Click="{x:Bind Remove}" Visibility="{x:Bind RemoveVisibility}" ToolTipService.ToolTip="Remove" Padding="8,4"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
+            </Grid>
+        </DataTemplate>
+        <Style x:Key="GroupHeader" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="1,28,0,6" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="{StaticResource PageMargin}" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="{StaticResource SettingsCardSpacing}">
+            <TextBlock Text="Settings" Style="{StaticResource TitleLargeTextBlockStyle}" Margin="0,0,0,8" />
+
+            <!-- ============================== Languages -->
+            <TextBlock Text="Languages" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsExpander Header="Audio languages" Description="Tracks are picked in this order. The first match wins."
+                                 IsExpanded="True">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.ItemsHeader>
+                    <StackPanel Padding="58,12,16,12" Spacing="8">
+                        <ListView x:Name="AudioLangList" ItemTemplate="{StaticResource OrderedRowTemplate}" SelectionMode="None" CanReorderItems="True" AllowDrop="True" CanDragItems="True" MaxHeight="260" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <AutoSuggestBox x:Name="AudioLangAdd" PlaceholderText="Add a language…" Width="260" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="audio" />
+                        </StackPanel>
+                    </StackPanel>
+                </tk:SettingsExpander.ItemsHeader>
+            </tk:SettingsExpander>
+
+            <tk:SettingsExpander Header="Subtitle languages" Description="Preferred subtitle languages in order. Also used for automatic subtitle downloads."
+                                 IsExpanded="True">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xED1E;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.ItemsHeader>
+                    <StackPanel Padding="58,12,16,12" Spacing="8">
+                        <ListView x:Name="SubLangList" ItemTemplate="{StaticResource OrderedRowTemplate}" SelectionMode="None" CanReorderItems="True" AllowDrop="True" CanDragItems="True" MaxHeight="260" />
+                        <AutoSuggestBox x:Name="SubLangAdd" PlaceholderText="Add a language…" Width="260" HorizontalAlignment="Left" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="sub" />
+                    </StackPanel>
+                </tk:SettingsExpander.ItemsHeader>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="When to show subtitles">
+                        <ComboBox x:Name="SubModeBox" MinWidth="280" SelectionChanged="Setting_Changed">
+                            <ComboBoxItem Content="Smart: when I don't understand the audio" Tag="Smart" />
+                            <ComboBoxItem Content="Always" Tag="Always" />
+                            <ComboBoxItem Content="Only forced / signs &amp; songs" Tag="OnlyForced" />
+                            <ComboBoxItem Content="Follow the file's default" Tag="FileDefault" />
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Prefer full subtitles over signs &amp; songs" Description="Pick the dialogue track instead of a Signs/Songs or forced track when subtitles are shown.">
+                        <ToggleSwitch x:Name="PreferFullToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Prefer styled subtitles (ASS/SSA)" Description="Pick typeset ASS tracks over plain SRT or bitmap subtitles when there's a choice.">
+                        <ToggleSwitch x:Name="PreferStyledToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Avoid SDH / hearing-impaired tracks" Description="Prefer regular subtitles over SDH/CC when both exist.">
+                        <ToggleSwitch x:Name="AvoidSdhToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Remember track choices per series" Description="If you switch audio or subtitles during an episode, the next episodes use the same choice.">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button x:Name="ClearMemoryButton" Content="Forget all" Click="ClearMemory_Click" />
+                            <ToggleSwitch x:Name="RememberToggle" Toggled="Setting_Changed" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+
+            <!-- ============================== Subtitle appearance -->
+            <TextBlock Text="Subtitle appearance" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsCard Header="Styled (ASS/SSA) subtitles" Description="Keep fansub typesetting intact, or force your own style on everything.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="AssOverrideBox" MinWidth="240" SelectionChanged="Setting_Changed">
+                    <ComboBoxItem Content="Keep original styling" Tag="Keep" />
+                    <ComboBoxItem Content="Original styling, scaled" Tag="Scale" />
+                    <ComboBoxItem Content="Override with my style" Tag="Force" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsExpander Header="Text subtitle style" Description="Used for SRT/WebVTT subtitles, and for ASS when overriding.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8E9;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Font">
+                        <ComboBox x:Name="FontBox" MinWidth="240" IsEditable="True" SelectionChanged="Setting_Changed" TextSubmitted="FontBox_TextSubmitted" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Font size">
+                        <NumberBox x:Name="FontSizeBox" Minimum="16" Maximum="120" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Overall subtitle scale">
+                        <Slider x:Name="ScaleSlider" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" Width="240" ValueChanged="Slider_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Text color">
+                        <Button x:Name="TextColorButton" Click="Color_Click" Tag="text" Width="64" Height="32" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Outline color">
+                        <Button x:Name="BorderColorButton" Click="Color_Click" Tag="border" Width="64" Height="32" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Outline thickness">
+                        <Slider x:Name="BorderSlider" Minimum="0" Maximum="8" StepFrequency="0.1" Width="240" ValueChanged="Slider_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Shadow">
+                        <Slider x:Name="ShadowSlider" Minimum="0" Maximum="6" StepFrequency="0.1" Width="240" ValueChanged="Slider_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Background box">
+                        <ToggleSwitch x:Name="BoxToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Vertical position" Description="100 is the bottom of the video.">
+                        <Slider x:Name="PosSlider" Minimum="50" Maximum="150" StepFrequency="1" Width="240" ValueChanged="Slider_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Render subtitles at video resolution" Description="Blends subtitles into the video. Slightly softer but faster, and required for smooth motion.">
+                        <ToggleSwitch x:Name="BlendToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+
+            <!-- ============================== Subtitle downloads -->
+            <TextBlock Text="Subtitle downloads" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsCard Header="Download missing subtitles automatically"
+                             Description="When an episode has no subtitles in your first subtitle language, search the enabled providers and add the best match.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="AutoDownloadToggle" Toggled="Setting_Changed" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Save downloaded subtitles to Jellyfin"
+                             Description="Uploads them to the item so every client can use them. Your Jellyfin user needs subtitle management permission.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE898;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="UploadToggle" Toggled="Setting_Changed" />
+            </tk:SettingsCard>
+            <tk:SettingsExpander Header="Jellyfin server providers" Description="Uses the subtitle plugins installed on your server (for example OpenSubtitles). The server downloads the file itself.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE968;" /></tk:SettingsExpander.HeaderIcon>
+                <ToggleSwitch x:Name="JellyfinProvToggle" Toggled="Setting_Changed" />
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="Jimaku" Description="Anime subtitles (mostly Japanese) from jimaku.cc. Needs a free API key from your jimaku.cc account page.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></tk:SettingsExpander.HeaderIcon>
+                <ToggleSwitch x:Name="JimakuToggle" Toggled="Setting_Changed" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="API key">
+                        <PasswordBox x:Name="JimakuKeyBox" Width="300" PasswordChanged="Secret_Changed" Tag="jimaku" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Only use for anime" Description="Detected from genres, AniList/AniDB IDs or an 'anime' folder.">
+                        <ToggleSwitch x:Name="JimakuAnimeToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="OpenSubtitles.com" Description="Needs an API key (opensubtitles.com → API consumers). Signing in raises the daily download limit.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE774;" /></tk:SettingsExpander.HeaderIcon>
+                <ToggleSwitch x:Name="OsToggle" Toggled="Setting_Changed" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="API key">
+                        <PasswordBox x:Name="OsKeyBox" Width="300" PasswordChanged="Secret_Changed" Tag="oskey" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Username (optional)">
+                        <TextBox x:Name="OsUserBox" Width="300" TextChanged="OsUser_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Password (optional)">
+                        <PasswordBox x:Name="OsPassBox" Width="300" PasswordChanged="Secret_Changed" Tag="ospass" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="SubDL" Description="Large multi-language catalog from subdl.com. Needs a free API key.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></tk:SettingsExpander.HeaderIcon>
+                <ToggleSwitch x:Name="SubDlToggle" Toggled="Setting_Changed" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="API key">
+                        <PasswordBox x:Name="SubDlKeyBox" Width="300" PasswordChanged="Secret_Changed" Tag="subdl" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="Provider order" Description="Automatic downloads try providers in this order. Drag to reorder.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8CB;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.ItemsHeader>
+                    <ListView x:Name="ProviderOrderList" ItemTemplate="{StaticResource OrderedRowTemplate}" Padding="58,8,16,8" SelectionMode="None" CanReorderItems="True" AllowDrop="True" CanDragItems="True" />
+                </tk:SettingsExpander.ItemsHeader>
+            </tk:SettingsExpander>
+
+            <!-- ============================== Playback -->
+            <TextBlock Text="Playback" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsCard Header="Hardware decoding" Description="Decodes on your GPU so the server only has to send the original file.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE950;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="HwdecBox" MinWidth="240" SelectionChanged="Setting_Changed">
+                    <ComboBoxItem Content="Automatic (recommended)" Tag="auto" />
+                    <ComboBoxItem Content="Direct3D 11 (zero-copy)" Tag="d3d11va" />
+                    <ComboBoxItem Content="NVIDIA NVDEC" Tag="nvdec" />
+                    <ComboBoxItem Content="Copy-back (most compatible)" Tag="auto-copy" />
+                    <ComboBoxItem Content="Off (software)" Tag="no" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Video quality" Description="High quality uses better scalers on your GPU.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="QualityBox" MinWidth="240" SelectionChanged="Setting_Changed">
+                    <ComboBoxItem Content="Fast" Tag="Fast" />
+                    <ComboBoxItem Content="Balanced" Tag="Balanced" />
+                    <ComboBoxItem Content="High quality" Tag="HighQuality" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Debanding" Description="Removes color banding, which is common in anime gradients.">
+                <ToggleSwitch x:Name="DebandToggle" Toggled="Setting_Changed" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Smooth motion" Description="Syncs video to your display's refresh rate and interpolates frames to reduce judder.">
+                <ToggleSwitch x:Name="SmoothToggle" Toggled="Setting_Changed" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Read-ahead cache" Description="How much of the file to buffer ahead. Bigger values ride out a slow server better.">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumberBox x:Name="CacheBox" Minimum="64" Maximum="4096" SmallChange="64" LargeChange="256" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed" />
+                    <TextBlock Text="MB" VerticalAlignment="Center" />
+                </StackPanel>
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Seek step" Description="Used by the skip buttons and J/L keys.">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumberBox x:Name="SeekStepBox" Minimum="2" Maximum="120" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed" />
+                    <TextBlock Text="seconds" VerticalAlignment="Center" />
+                </StackPanel>
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Start playback in fullscreen">
+                <ToggleSwitch x:Name="FullscreenToggle" Toggled="Setting_Changed" />
+            </tk:SettingsCard>
+            <tk:SettingsExpander Header="Next episode" Description="Automatically continue with the next episode.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE893;" /></tk:SettingsExpander.HeaderIcon>
+                <ToggleSwitch x:Name="AutoNextToggle" Toggled="Setting_Changed" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Countdown">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <NumberBox x:Name="CountdownBox" Minimum="0" Maximum="60" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed" />
+                            <TextBlock Text="seconds" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (server 10.10+, for example from the Intro Skipper plugin).">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEB9D;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Show skip buttons"><ToggleSwitch x:Name="SkipButtonsToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip intros automatically"><ToggleSwitch x:Name="AutoIntroToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip recaps automatically"><ToggleSwitch x:Name="AutoRecapToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip credits automatically" Description="When there's a next episode, the up-next countdown starts at the credits instead.">
+                        <ToggleSwitch x:Name="AutoCreditsToggle" Toggled="Setting_Changed" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip previews automatically"><ToggleSwitch x:Name="AutoPreviewToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsExpander Header="Advanced mpv options" Description="One option per line (key=value). Applied after Winfin's own settings. For experts.">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE943;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.ItemsHeader>
+                    <TextBox x:Name="ExtraOptionsBox" Margin="58,8,16,12" AcceptsReturn="True" MinHeight="100" FontFamily="Cascadia Mono,Consolas"
+                             PlaceholderText="# e.g.&#x0a;scale=ewa_lanczossharp&#x0a;target-colorspace-hint=yes" LostFocus="ExtraOptions_LostFocus" />
+                </tk:SettingsExpander.ItemsHeader>
+            </tk:SettingsExpander>
+
+            <!-- ============================== App -->
+            <TextBlock Text="App" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsCard Header="Theme">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ThemeBox" MinWidth="200" SelectionChanged="Setting_Changed">
+                    <ComboBoxItem Content="Use system setting" Tag="System" />
+                    <ComboBoxItem Content="Light" Tag="Light" />
+                    <ComboBoxItem Content="Dark" Tag="Dark" />
+                </ComboBox>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Name="UpdateCard" Header="Updates">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></tk:SettingsCard.HeaderIcon>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ToggleSwitch x:Name="UpdatesToggle" OnContent="Check on start" OffContent="Check on start" Toggled="Setting_Changed" />
+                    <Button x:Name="CheckUpdatesButton" Content="Check now" Click="CheckUpdates_Click" />
+                </StackPanel>
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Name="AccountCard" Header="Account">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE77B;" /></tk:SettingsCard.HeaderIcon>
+                <Button Content="Sign out" Click="SignOut_Click" />
+            </tk:SettingsCard>
+            <tk:SettingsExpander Header="About Winfin" x:Name="AboutCard">
+                <tk:SettingsExpander.HeaderIcon><ImageIcon Source="ms-appx:///Assets/Square44x44Logo.targetsize-32.png" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="This app was entirely vibe coded"
+                                     Description="Every line was written by an AI coding agent (Claude) from prompts. Expect rough edges and please report issues." />
+                    <tk:SettingsCard Header="Source code &amp; issues" IsClickEnabled="True" Click="OpenRepo_Click" />
+                    <tk:SettingsCard Header="Open log folder" IsClickEnabled="True" Click="OpenLogs_Click" />
+                    <tk:SettingsCard Header="Playback engine" Description="libmpv (mpv-player.io), Direct3D 11 render API with d3d11va hardware decoding." />
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

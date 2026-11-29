@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Winfin.Views.ItemPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+
+    <Grid>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- Hero -->
+                <Grid x:Name="Hero" MinHeight="460" Background="#101010">
+                    <Image x:Name="Backdrop" Stretch="UniformToFill" VerticalAlignment="Top" Opacity="0" />
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Offset="0" Color="#F0101010" />
+                                <GradientStop Offset="0.45" Color="#B0101010" />
+                                <GradientStop Offset="1" Color="#00000000" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0.45" Color="#00101010" />
+                                <GradientStop Offset="1" Color="#E0101010" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+
+                    <StackPanel RequestedTheme="Dark" VerticalAlignment="Bottom" Margin="36,48,36,20" MaxWidth="900" HorizontalAlignment="Left" Spacing="10">
+                        <HyperlinkButton x:Name="ParentLink" Padding="0" Visibility="Collapsed" Click="ParentLink_Click" FontWeight="SemiBold" />
+                        <Image x:Name="Logo" MaxHeight="120" MaxWidth="440" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed" />
+                        <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MetaText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="GenresText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click" MinWidth="140" Height="40">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE768;" FontSize="16" />
+                                    <TextBlock x:Name="PlayText" Text="Play" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="RestartButton" Height="40" Click="Restart_Click" Visibility="Collapsed" ToolTipService.ToolTip="Play from beginning">
+                                <FontIcon Glyph="&#xE72C;" FontSize="16" />
+                            </Button>
+                            <ToggleButton x:Name="PlayedToggle" Height="40" Click="Played_Click" ToolTipService.ToolTip="Watched">
+                                <FontIcon Glyph="&#xE73E;" FontSize="16" />
+                            </ToggleButton>
+                            <ToggleButton x:Name="FavoriteToggle" Height="40" Click="Favorite_Click" ToolTipService.ToolTip="Favorite">
+                                <FontIcon Glyph="&#xEB51;" FontSize="16" />
+                            </ToggleButton>
+                            <Button x:Name="SubtitlesButton" Height="40" Click="Subtitles_Click" ToolTipService.ToolTip="Find and download subtitles" Visibility="Collapsed">
+                                <FontIcon Glyph="&#xED1E;" FontSize="16" />
+                            </Button>
+                        </StackPanel>
+
+                        <TextBlock x:Name="TaglineText" FontStyle="Italic" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0" />
+                        <TextBlock x:Name="OverviewText" TextWrapping="Wrap" MaxLines="5" TextTrimming="WordEllipsis" MaxWidth="820" HorizontalAlignment="Left"
+                                   IsTextSelectionEnabled="True" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Margin="36,0,36,36">
+                    <!-- Seasons / episodes -->
+                    <StackPanel x:Name="EpisodesSection" Visibility="Collapsed">
+                        <Grid Margin="0,16,0,8" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="EpisodesHeader" Text="Episodes" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="SeasonBox" Grid.Column="1" MinWidth="200" SelectionChanged="SeasonBox_SelectionChanged" />
+                        </Grid>
+                        <ListView x:Name="EpisodesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Episode_Click"
+                                  ItemTemplate="{StaticResource EpisodeRowTemplate}" ScrollViewer.VerticalScrollMode="Disabled" />
+                    </StackPanel>
+
+                    <!-- Box set / generic children -->
+                    <StackPanel x:Name="ChildrenSection" Visibility="Collapsed">
+                        <TextBlock x:Name="ChildrenHeader" Text="Items" Style="{StaticResource SectionHeaderStyle}" />
+                        <ListView x:Name="ChildrenList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
+                    </StackPanel>
+
+                    <!-- Media info -->
+                    <Expander x:Name="MediaInfo" Header="Media info" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,16,0,0" Visibility="Collapsed">
+                        <StackPanel x:Name="MediaInfoPanel" Spacing="12" />
+                    </Expander>
+
+                    <StackPanel x:Name="CastSection" Visibility="Collapsed">
+                        <TextBlock Text="Cast &amp; crew" Style="{StaticResource SectionHeaderStyle}" />
+                        <ListView x:Name="CastList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PersonCardTemplate}" ItemClick="Person_Click" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="SimilarSection" Visibility="Collapsed">
+                        <TextBlock Text="More like this" Style="{StaticResource SectionHeaderStyle}" />
+                        <ListView x:Name="SimilarList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <ProgressRing x:Name="Busy" IsActive="True" Width="40" Height="40" />
+    </Grid>
+</Page>

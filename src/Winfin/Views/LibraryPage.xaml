@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Winfin.Views.LibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+
+    <Grid Margin="36,24,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom">
+            <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" />
+            <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,16,36,12">
+            <ComboBox x:Name="SortBox" Header="Sort by" MinWidth="170" SelectionChanged="Filter_Changed">
+                <ComboBoxItem Content="Name" Tag="SortName" />
+                <ComboBoxItem Content="Date added" Tag="DateCreated" />
+                <ComboBoxItem Content="Release date" Tag="PremiereDate,ProductionYear,SortName" />
+                <ComboBoxItem Content="Community rating" Tag="CommunityRating,SortName" />
+                <ComboBoxItem Content="Last played" Tag="DatePlayed" />
+                <ComboBoxItem Content="Runtime" Tag="Runtime,SortName" />
+                <ComboBoxItem Content="Random" Tag="Random" />
+            </ComboBox>
+            <ToggleButton x:Name="DescendingToggle" VerticalAlignment="Bottom" ToolTipService.ToolTip="Descending" Checked="Filter_Changed" Unchecked="Filter_Changed">
+                <FontIcon Glyph="&#xE8CB;" FontSize="16" />
+            </ToggleButton>
+            <ComboBox x:Name="FilterBox" Header="Show" MinWidth="150" SelectionChanged="Filter_Changed">
+                <ComboBoxItem Content="All" Tag="" />
+                <ComboBoxItem Content="Unwatched" Tag="IsUnplayed" />
+                <ComboBoxItem Content="Watched" Tag="IsPlayed" />
+                <ComboBoxItem Content="In progress" Tag="IsResumable" />
+                <ComboBoxItem Content="Favorites" Tag="IsFavorite" />
+            </ComboBox>
+            <ComboBox x:Name="GenreBox" Header="Genre" MinWidth="170" SelectionChanged="Filter_Changed" />
+        </StackPanel>
+
+        <GridView x:Name="Grid" Grid.Row="2"
+                  ItemTemplate="{StaticResource PosterCardTemplate}"
+                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="Grid_ItemClick"
+                  IncrementalLoadingTrigger="Edge" DataFetchSize="3" IncrementalLoadingThreshold="2"
+                  Padding="0,0,24,24">
+            <GridView.ItemContainerStyle>
+                <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                    <Setter Property="Margin" Value="0,0,14,18" />
+                </Style>
+            </GridView.ItemContainerStyle>
+        </GridView>
+
+        <ProgressRing x:Name="Busy" Grid.Row="2" IsActive="False" Width="40" Height="40" />
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Text="Nothing here yet." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+</Page>

@@ -1,0 +1,146 @@
+using System.Collections.ObjectModel;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Navigation;
+using Windows.Foundation;
+using Winfin.Jellyfin;
+using Winfin.ViewModels;
+
+namespace Winfin.Views;
+
+/// <summary>Observable collection that pages items from the server as the grid scrolls.</summary>
+public sealed partial class IncrementalItems(Func<int, int, Task<ItemsResult>> fetch, Action<int>? totalChanged = null)
+    : ObservableCollection<ItemViewModel>, ISupportIncrementalLoading
+{
+    private int _total = -1;
+    private bool _loading;
+    public bool HasMoreItems => _total < 0 || Count < _total;
+
+    public IAsyncOperation<LoadMoreItemsResult> LoadMoreItemsAsync(uint count)
+        => LoadAsync().AsAsyncOperation();
+
+    private async Task<LoadMoreItemsResult> LoadAsync()
+    {
+        if (_loading) return new LoadMoreItemsResult { Count = 0 };
+        _loading = true;
+        try
+        {
+            var res = await fetch(Count, 80);
+            _total = res.TotalRecordCount;
+            totalChanged?.Invoke(_total);
+            foreach (var i in res.Items) Add(new ItemViewModel(i));
+            if (res.Items.Count == 0) _total = Count;
+            return new LoadMoreItemsResult { Count = (uint)res.Items.Count };
+        }
+        catch (Exception e)
+        {
+            _total = Count;
+            App.Window.ShowMessage("Couldn't load items", e.Message, InfoBarSeverity.Error);
+            return new LoadMoreItemsResult { Count = 0 };
+        }
+        finally { _loading = false; }
+    }
+}
+
+public sealed partial class LibraryPage : Page
+{
+    private LibraryArgs _args = new();
+    private bool _initializing;
+
+    public LibraryPage()
+    {
+        InitializeComponent();
+        NavigationCacheMode = NavigationCacheMode.Enabled;
+        Navigator.AttachContextMenu(Grid);
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        if (e.NavigationMode == NavigationMode.Back && ReferenceEquals(e.Parameter, _args) && Grid.ItemsSource != null) return;
+        _args = e.Parameter as LibraryArgs ?? new LibraryArgs();
+        TitleText.Text = _args.Title;
+        _initializing = true;
+        SortBox.SelectedIndex = _args.CollectionType == "boxsets" || _args.PersonId != null ? 2 : 0;
+        DescendingToggle.IsChecked = _args.PersonId != null;
+        FilterBox.SelectedIndex = 0;
+        FilterBox.Visibility = _args.IsFavorites ? Visibility.Collapsed : Visibility.Visible;
+        GenreBox.Items.Clear();
+        GenreBox.Items.Add(new ComboBoxItem { Content = "All genres", Tag = "" });
+        GenreBox.SelectedIndex = 0;
+        GenreBox.Visibility = _args.ParentId != null ? Visibility.Visible : Visibility.Collapsed;
+        _initializing = false;
+        Reload();
+
+        if (_args.ParentId != null)
+        {
+            try
+            {
+                var genres = await App.Client.GetGenresAsync(_args.ParentId);
+                foreach (var g in genres.Items) GenreBox.Items.Add(new ComboBoxItem { Content = g.Name, Tag = g.Name });
+            }
+            catch { }
+        }
+    }
+
+    private string? IncludeTypes => _args.IsFavorites ? "Movie,Series,Episode,BoxSet"
+        : _args.PersonId != null ? "Movie,Series"
+        : _args.CollectionType switch
+        {
+            "movies" => "Movie",
+            "tvshows" => "Series",
+            "boxsets" => "BoxSet",
+            "musicvideos" => "MusicVideo",
+            "homevideos" => "Video,Photo",
+            _ => null,
+        };
+
+    private bool Recursive => _args.IsFavorites || _args.PersonId != null || _args.CollectionType is "movies" or "tvshows" or "boxsets" or "musicvideos";
+
+    private void Filter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_initializing) Reload();
+    }
+
+    private void Reload()
+    {
+        string sort = (SortBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "SortName";
+        bool desc = DescendingToggle.IsChecked == true;
+        string? filter = _args.IsFavorites ? "IsFavorite" : (FilterBox.SelectedItem as ComboBoxItem)?.Tag as string;
+        string? genre = (GenreBox.SelectedItem as ComboBoxItem)?.Tag as string;
+        if (string.IsNullOrEmpty(filter)) filter = null;
+        if (string.IsNullOrEmpty(genre)) genre = null;
+
+        // Folders first when browsing non-media folders.
+        if (!Recursive && sort == "SortName") sort = "IsFolder,SortName";
+
+        Busy.IsActive = true;
+        EmptyText.Visibility = Visibility.Collapsed;
+        CountText.Text = "";
+        var items = new IncrementalItems(async (start, limit) =>
+        {
+            var res = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery
+            {
+                ParentId = _args.IsFavorites || _args.PersonId != null ? null : _args.ParentId,
+                IncludeItemTypes = IncludeTypes,
+                Recursive = Recursive,
+                SortBy = sort,
+                Descending = desc,
+                StartIndex = start,
+                Limit = limit,
+                Filters = filter,
+                Genres = genre,
+                PersonIds = _args.PersonId,
+            });
+            Busy.IsActive = false;
+            return res;
+        }, total =>
+        {
+            CountText.Text = total == 1 ? "1 item" : $"{total:N0} items";
+            EmptyText.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        });
+        Grid.ItemsSource = items;
+    }
+
+    private void Grid_ItemClick(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);
+}

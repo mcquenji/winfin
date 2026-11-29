@@ -1,0 +1,1121 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.System;
+using Winfin.Core;
+using Winfin.Jellyfin;
+using Winfin.Player;
+using Winfin.Player.Mpv;
+using Winfin.Subtitles;
+using Winfin.ViewModels;
+
+namespace Winfin.Views;
+
+public sealed partial class PlayerPage : Page
+{
+    private static AppSettings S => App.Settings.Current;
+    private static readonly bool KeepControls = Environment.GetEnvironmentVariable("WINFIN_DEV_CONTROLS") == "1";
+    private const long TicksPerSecond = 10_000_000;
+
+    private MpvPlayer? _mpv;
+    private MpvD3D11Renderer? _renderer;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+
+    // current item
+    private BaseItemDto? _item;
+    private MediaSourceInfo? _source;
+    private string? _playSessionId;
+    private string? _streamUrl;
+    private CancellationTokenSource _itemCts = new();
+    private bool _loading = true;
+    private bool _fileLoaded;
+    private bool _userChangedSubs;
+    private bool _stopped = true;
+    private readonly Dictionary<string, int> _externalSubIndex = new(StringComparer.OrdinalIgnoreCase);
+    private List<MpvTrack> _tracks = [];
+    private int _tracksVersion = -1;
+    private List<Chapter> _chapters = [];
+    private List<MediaSegmentDto> _segments = [];
+    private readonly HashSet<string> _autoSkipped = new();
+    private BaseItemDto? _next, _prev;
+    private DateTime _lastReport;
+    private bool _lastPaused;
+
+    // trickplay
+    private TrickplayInfo? _trick;
+    private int _trickWidth;
+    private readonly Dictionary<int, BitmapImage> _trickTiles = new();
+
+    // UI state
+    private bool _dragging;
+    private bool _suppressSlider;
+    private DateTime _lastSeekSent;
+    private DateTime _lastPointerMove = DateTime.UtcNow;
+    private bool _controlsVisible = true;
+    private bool _cursorHidden;
+    private bool _upNextDismissed;
+    private DateTime? _upNextDeadline;
+    private CancellationTokenSource? _toastCts;
+    private int _flyoutsOpen;
+
+    public PlayerPage()
+    {
+        InitializeComponent();
+        _timer.Tick += Timer_Tick;
+        Root.AddHandler(KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _dragging = true), true);
+        SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
+        SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
+        SeekArea.SizeChanged += (_, _) => DrawChapters();
+    }
+
+    // =================================================================== lifecycle
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        if (e.Parameter is not PlayRequest req) return;
+        App.Window.FullscreenChanged += OnFullscreenChanged;
+        App.Window.Closed += Window_Closed;
+        if (S.StartFullscreen) App.Window.SetFullscreen(true);
+        OnFullscreenChanged();
+
+        try
+        {
+            CreatePlayer();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Couldn't start the player: " + ex.Message + (ex is DllNotFoundException ? "\nlibmpv-2.dll is missing." : ""));
+            return;
+        }
+
+        void Start()
+        {
+            try
+            {
+                _renderer = new MpvD3D11Renderer(_mpv!);
+                _renderer.Attach(VideoPanel);
+                Log.Info($"Renderer attached on {_renderer.AdapterName}");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Renderer init failed", ex);
+                ShowError("Video output failed to initialize: " + ex.Message);
+                return;
+            }
+            Root.Focus(FocusState.Programmatic);
+            _timer.Start();
+            _ = StartItemAsync(req.Item, req.StartTicks, req.MediaSourceId);
+        }
+
+        if (VideoPanel.IsLoaded) Start();
+        else VideoPanel.Loaded += (_, _) => Start();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        App.Window.FullscreenChanged -= OnFullscreenChanged;
+        App.Window.Closed -= Window_Closed;
+        _timer.Stop();
+        ShowCursor(true);
+        _ = ReportStoppedAsync();
+        Teardown();
+        App.Window.SetTitleText("Winfin");
+    }
+
+    private void Window_Closed(object sender, WindowEventArgs args)
+    {
+        try { ReportStoppedAsync().Wait(1500); } catch { }
+        Teardown();
+    }
+
+    private void Teardown()
+    {
+        _itemCts.Cancel();
+        if (_mpv != null)
+        {
+            S.Volume = _mpv.Volume;
+            App.Settings.Save();
+        }
+        _renderer?.Dispose();
+        _renderer = null;
+        MpvD3D11Renderer.DetachPanel(VideoPanel);
+        _mpv?.Dispose();
+        _mpv = null;
+    }
+
+    private void CreatePlayer()
+    {
+        var mpv = new MpvPlayer();
+        void O(string k, string v) => mpv.SetOption(k, v);
+
+        O("vo", "libmpv");
+        O("terminal", "no");
+        O("msg-level", "all=warn");
+        O("config", "no");
+        O("idle", "yes");
+        O("keep-open", "yes");
+        O("input-default-bindings", "no");
+        O("input-vo-keyboard", "no");
+        O("osc", "no");
+        O("osd-level", "0");
+        O("ytdl", "no");
+        O("load-console", "no");
+
+        // Decoding: on our D3D11 device for zero-copy (d3d11va); falls back to software automatically.
+        O("hwdec", S.HardwareDecoding switch { "auto" => "auto-safe", "" => "auto-safe", var h => h });
+        if (S.Quality == QualityProfile.HighQuality) O("profile", "high-quality");
+        else if (S.Quality == QualityProfile.Fast) O("profile", "fast");
+        O("deband", S.Deband ? "yes" : "no");
+        if (S.SmoothMotion)
+        {
+            O("video-sync", "display-resample");
+            O("interpolation", "yes");
+            O("tscale", "oversample");
+            int hz = GetRefreshRate();
+            if (hz > 0) O("display-fps-override", hz.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // Network / cache: read ahead aggressively so a slow server never stalls playback.
+        O("cache", "yes");
+        O("demuxer-max-bytes", $"{Math.Clamp(S.CacheMegabytes, 64, 4096)}MiB");
+        O("demuxer-max-back-bytes", "128MiB");
+        O("demuxer-readahead-secs", S.ReadaheadSeconds.ToString(CultureInfo.InvariantCulture));
+        O("cache-pause-initial", "no");
+        O("network-timeout", "30");
+        O("user-agent", $"Winfin/{App.Version}");
+        O("http-header-fields", App.Client.MpvAuthHeader);
+
+        // Subtitles (anime-friendly defaults)
+        O("sub-auto", "no");
+        O("audio-file-auto", "no");
+        O("embeddedfonts", "yes");
+        O("demuxer-mkv-subtitle-preroll", "yes");
+        O("sub-ass-override", S.AssOverride switch { AssOverride.Keep => "no", AssOverride.Force => "force", _ => "scale" });
+        O("sub-scale", S.SubtitleScale.ToString(CultureInfo.InvariantCulture));
+        O("sub-font", S.SubtitleFont);
+        O("sub-font-size", S.SubtitleFontSize.ToString(CultureInfo.InvariantCulture));
+        O("sub-color", S.SubtitleColor);
+        O("sub-border-color", S.SubtitleBorderColor);
+        O("sub-border-size", S.SubtitleBorderSize.ToString(CultureInfo.InvariantCulture));
+        O("sub-shadow-offset", S.SubtitleShadowOffset.ToString(CultureInfo.InvariantCulture));
+        if (S.SubtitleBackgroundBox) { O("sub-border-style", "opaque-box"); O("sub-back-color", "#99000000"); }
+        O("sub-pos", S.SubtitlePosition.ToString(CultureInfo.InvariantCulture));
+        O("blend-subtitles", S.SubtitleBlendWithVideo || S.SmoothMotion ? "video" : "no");
+        O("sub-fix-timing", "no");
+        O("alang", string.Join(',', S.AudioLanguages.Select(l => Languages.To2(l) is string c2 ? $"{l},{c2}" : l)));
+        O("slang", string.Join(',', S.SubtitleLanguages.Select(l => Languages.To2(l) is string c2 ? $"{l},{c2}" : l)));
+
+        O("volume", S.Volume.ToString(CultureInfo.InvariantCulture));
+        O("volume-max", "150");
+        O("screenshot-directory", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Winfin"));
+        O("screenshot-template", "%F-%wH.%wM.%wS");
+
+        foreach (var line in (S.ExtraMpvOptions ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (line.StartsWith('#')) continue;
+            int eq = line.IndexOf('=');
+            if (eq > 0) O(line[..eq].Trim().TrimStart('-'), line[(eq + 1)..].Trim());
+        }
+
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_MUTE") == "1") O("mute", "yes");
+        mpv.Initialize();
+        mpv.FileLoaded += () => DispatcherQueue.TryEnqueue(() => _ = OnFileLoadedAsync());
+        mpv.EndFile += (reason, error) => DispatcherQueue.TryEnqueue(() => OnEndFile(reason, error));
+        mpv.PlaybackRestart += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_loading && _mpv != null) Log.Info($"Video: {_mpv.GetString("video-codec")} {_mpv.GetString("width")}x{_mpv.GetString("height")}, hwdec={_mpv.GetString("hwdec-current")}");
+            _loading = false;
+        });
+        _mpv = mpv;
+    }
+
+    // =================================================================== item loading
+
+    private async Task StartItemAsync(BaseItemDto requested, long? startTicks, string? mediaSourceId)
+    {
+        _itemCts.Cancel();
+        _itemCts = new CancellationTokenSource();
+        var ct = _itemCts.Token;
+        _loading = true;
+        _fileLoaded = false;
+        _userChangedSubs = false;
+        _upNextDismissed = false;
+        _upNextDeadline = null;
+        _autoSkipped.Clear();
+        _externalSubIndex.Clear();
+        _segments = [];
+        _chapters = [];
+        _trick = null;
+        _trickTiles.Clear();
+        _next = _prev = null;
+        UpNextCard.Visibility = Visibility.Collapsed;
+        SkipButton.Visibility = Visibility.Collapsed;
+        ErrorPanel.Visibility = Visibility.Collapsed;
+        ChapterCanvas.Children.Clear();
+
+        try
+        {
+            var item = await App.Client.GetItemAsync(requested.Id, ct);
+            _item = item;
+            UpdateTitle();
+
+            var info = await App.Client.GetPlaybackInfoAsync(item.Id, mediaSourceId, startTicks ?? 0, ct);
+            if (info.ErrorCode != null) throw new InvalidOperationException("Server refused playback: " + info.ErrorCode);
+            _source = info.MediaSources.FirstOrDefault(m => m.Id == mediaSourceId) ?? info.MediaSources.FirstOrDefault()
+                      ?? throw new InvalidOperationException("No playable media source.");
+            _playSessionId = info.PlaySessionId;
+            _streamUrl = App.Client.GetDirectStreamUrl(item.Id, _source, _playSessionId);
+
+            long start = startTicks ?? ResumeTicks(item);
+            var opts = new List<string>();
+            if (start > 0) opts.Add("start=" + (start / (double)TicksPerSecond).ToString("0.###", CultureInfo.InvariantCulture));
+            _mpv!.SetPropertySync("force-media-title", TitleFor(item));
+            Log.Info($"Playing {item.Name} ({item.Id}) direct from {_source.Container}, start {start / TicksPerSecond}s");
+            _mpv.Command("loadfile", _streamUrl, "replace", "-1", string.Join(',', opts));
+            _stopped = false;
+
+            SetupTrickplay(item);
+            _ = LoadSegmentsAsync(item.Id, ct);
+            _ = LoadNeighboursAsync(item, ct);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Error("Starting playback failed", ex);
+            ShowError(ex.Message);
+        }
+    }
+
+    private static long ResumeTicks(BaseItemDto item)
+    {
+        long pos = item.UserData?.PlaybackPositionTicks ?? 0;
+        if (pos <= 0 || item.RunTimeTicks is not long total || total <= 0) return pos;
+        return pos > total * 0.95 ? 0 : pos;
+    }
+
+    private static string TitleFor(BaseItemDto i) => i.IsEpisode ? $"{i.SeriesName} {ItemViewModel.EpisodeCode(i)} – {i.Name}" : i.Name ?? "";
+
+    private void UpdateTitle()
+    {
+        if (_item == null) return;
+        if (_item.IsEpisode)
+        {
+            TitleText.Text = _item.SeriesName ?? "";
+            SubtitleText.Text = $"{ItemViewModel.EpisodeCode(_item)} · {_item.Name}";
+        }
+        else
+        {
+            TitleText.Text = _item.Name ?? "";
+            SubtitleText.Text = _item.ProductionYear?.ToString() ?? "";
+        }
+        App.Window.SetTitleText(TitleFor(_item));
+    }
+
+    private async Task OnFileLoadedAsync()
+    {
+        if (_mpv == null || _item == null || _source == null) return;
+        _fileLoaded = true;
+        _mpv.SetProperty("force-media-title", TitleFor(_item));
+        var ct = _itemCts.Token;
+        var item = _item;
+        var source = _source;
+
+        // External subtitles live next to the media on the server: the server just serves the file, no processing.
+        var externals = source.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal).ToList();
+        if (externals.Count > 0)
+        {
+            var mpv = _mpv;
+            await Task.Run(() =>
+            {
+                foreach (var s in externals)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    var url = App.Client.GetSubtitleUrl(item.Id, source.Id!, s);
+                    _externalSubIndex[url] = s.Index;
+                    mpv.CommandSync("sub-add", url, "auto", s.Title ?? s.DisplayTitle ?? "External", s.Language ?? "");
+                }
+            }, ct);
+        }
+        if (ct.IsCancellationRequested || _mpv == null) return;
+
+        _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
+        _chapters = Chapter.ParseList(_mpv.GetString("chapter-list"));
+        DrawChapters();
+
+        var memory = SeriesMemory();
+        var audio = TrackSelector.PickAudio(_tracks, S, memory);
+        var sub = TrackSelector.PickSubtitle(_tracks, audio, S, memory);
+        if (audio != null) _mpv.SetProperty("aid", audio.Id.ToString());
+        _mpv.SetProperty("sid", sub != null ? sub.Id.ToString() : "no");
+        Log.Info($"Tracks: {_tracks.Count(t => t.Type == "audio")} audio, {_tracks.Count(t => t.Type == "sub")} subs ({externals.Count} external); picked audio={audio?.Label} sub={sub?.Label ?? "off"}");
+
+        _ = ReportStartAsync();
+        _ = AutoDownloadSubtitlesAsync(audio, ct);
+    }
+
+    private SeriesTrackMemory? SeriesMemory()
+        => S.RememberSeriesTracks && _item?.SeriesId is string sid && S.SeriesTracks.TryGetValue(sid, out var m) ? m : null;
+
+    private async Task AutoDownloadSubtitlesAsync(MpvTrack? audio, CancellationToken ct)
+    {
+        if (!S.AutoDownloadSubtitles || _item == null) return;
+        var lang = TrackSelector.MissingPreferredSubtitleLanguage(_tracks, audio, S);
+        if (lang == null || !App.Subtitles.Providers.Any(p => p.IsEnabled)) return;
+        if (SeriesMemory()?.SubtitleLanguage == "off") return;
+        try
+        {
+            var item = _item;
+            var ctx = await App.Subtitles.CreateContextAsync(item, _source, _streamUrl, ct);
+            var result = await App.Subtitles.AutoDownloadAsync(ctx, lang, ct);
+            if (result == null || ct.IsCancellationRequested || _item != item) return;
+            AddSubtitle(result, select: !_userChangedSubs);
+            Toast($"Downloaded {Languages.DisplayName(result.Language)} subtitles ({result.Title})"
+                  + (result.UploadedToJellyfin ? " and saved them to Jellyfin" : result.UploadError != null ? ". " + result.UploadError : ""));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Warn("Auto subtitle download failed: " + e.Message); }
+    }
+
+    private void AddSubtitle(SubtitleAttachResult r, bool select)
+    {
+        if (_mpv == null) return;
+        _mpv.Command("sub-add", r.Source, select ? "select" : "auto", $"{Languages.DisplayName(r.Language)} ({r.Title})", r.Language);
+    }
+
+    private async Task LoadSegmentsAsync(string itemId, CancellationToken ct)
+    {
+        try { _segments = await App.Client.GetMediaSegmentsAsync(itemId, ct); }
+        catch { }
+    }
+
+    private async Task LoadNeighboursAsync(BaseItemDto item, CancellationToken ct)
+    {
+        PrevButton.Visibility = NextButton.Visibility = item.IsEpisode ? Visibility.Visible : Visibility.Collapsed;
+        if (!item.IsEpisode || item.SeriesId == null) return;
+        try
+        {
+            var eps = (await App.Client.GetEpisodesAsync(item.SeriesId, null, ct)).Items;
+            int i = eps.FindIndex(e => e.Id == item.Id);
+            if (i < 0) return;
+            _prev = i > 0 ? eps[i - 1] : null;
+            _next = i + 1 < eps.Count ? eps[i + 1] : null;
+            PrevButton.IsEnabled = _prev != null;
+            NextButton.IsEnabled = _next != null;
+            if (_next != null)
+            {
+                UpNextTitle.Text = $"{ItemViewModel.EpisodeCode(_next)} · {_next.Name}";
+                var img = App.Client.LandscapeImage(_next, 400);
+                UpNextImage.Source = img != null ? new BitmapImage(new Uri(img)) { DecodePixelWidth = 280 } : null;
+            }
+        }
+        catch { }
+    }
+
+    // =================================================================== end of file / next
+
+    private void OnEndFile(MpvEndFileReason reason, int error)
+    {
+        if (reason == MpvEndFileReason.Error)
+        {
+            ShowError("Playback failed: " + MpvNative.Error(error) + ". The file may be unreachable or in an unsupported format.");
+        }
+    }
+
+    private async Task PlayNeighbourAsync(BaseItemDto? target)
+    {
+        if (target == null) return;
+        await ReportStoppedAsync();
+        await StartItemAsync(target, null, null);
+    }
+
+    private void HandleEof()
+    {
+        if (_stopped || !_fileLoaded) return;
+        if (_next != null && S.AutoPlayNextEpisode && !_upNextDismissed)
+        {
+            _ = PlayNeighbourAsync(_next);
+        }
+        else if (_next == null)
+        {
+            _ = ReportStoppedAsync();
+            App.Window.ClosePlayer();
+        }
+    }
+
+    // =================================================================== reporting
+
+    private PlaybackProgressInfo ProgressInfo(string? evt = null)
+    {
+        var mpv = _mpv;
+        return new PlaybackProgressInfo
+        {
+            ItemId = _item?.Id ?? "",
+            MediaSourceId = _source?.Id,
+            PlaySessionId = _playSessionId,
+            PositionTicks = mpv != null ? (long)(mpv.TimePos * TicksPerSecond) : null,
+            IsPaused = mpv?.Paused ?? false,
+            IsMuted = mpv?.Muted ?? false,
+            VolumeLevel = mpv != null ? (int)Math.Min(100, mpv.Volume) : null,
+            AudioStreamIndex = JellyfinIndex(mpv?.Aid, "audio"),
+            SubtitleStreamIndex = JellyfinIndex(mpv?.Sid, "sub") ?? -1,
+            PlaybackRate = (float)(mpv?.Speed ?? 1),
+            EventName = evt,
+        };
+    }
+
+    private int? JellyfinIndex(string? mpvId, string type)
+    {
+        if (mpvId == null || !long.TryParse(mpvId, out var id)) return null;
+        var t = _tracks.FirstOrDefault(x => x.Id == id && x.Type == type);
+        if (t == null) return null;
+        if (t.External) return t.ExternalFilename != null && _externalSubIndex.TryGetValue(t.ExternalFilename, out var idx) ? idx : null;
+        // Jellyfin lists external streams first, so embedded indices are ffprobe indices shifted by the external count.
+        int externalCount = _source?.MediaStreams.Count(m => m.IsExternal) ?? 0;
+        return t.FfIndex is int ff ? ff + externalCount : null;
+    }
+
+    private async Task ReportStartAsync()
+    {
+        _lastReport = DateTime.UtcNow;
+        try { await App.Client.ReportPlaybackStartAsync(ProgressInfo()); } catch (Exception e) { Log.Warn("Report start failed: " + e.Message); }
+    }
+
+    private async Task ReportProgressAsync(string? evt = null)
+    {
+        _lastReport = DateTime.UtcNow;
+        if (_stopped || !_fileLoaded) return;
+        try { await App.Client.ReportPlaybackProgressAsync(ProgressInfo(evt)); } catch { }
+    }
+
+    private async Task ReportStoppedAsync()
+    {
+        if (_stopped || _item == null) return;
+        _stopped = true;
+        var info = ProgressInfo();
+        if (_mpv is { } mpv && (mpv.EofReached || (mpv.Duration > 0 && mpv.TimePos >= mpv.Duration - 1)))
+            info.PositionTicks = (long)(mpv.Duration * TicksPerSecond);
+        try { await App.Client.ReportPlaybackStoppedAsync(info); } catch (Exception e) { Log.Warn("Report stop failed: " + e.Message); }
+    }
+
+    // =================================================================== UI tick
+
+    private void Timer_Tick(object? sender, object e)
+    {
+        var mpv = _mpv;
+        if (mpv == null) return;
+
+        double pos = mpv.TimePos, dur = mpv.Duration;
+        BufferingRing.IsActive = _loading || mpv.PausedForCache;
+        BufferingRing.Visibility = BufferingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        PlayPauseIcon.Glyph = mpv.Paused ? "" : "";
+        VolumeIcon.Glyph = mpv.Muted ? "" : mpv.Volume < 1 ? "" : mpv.Volume < 34 ? "" : mpv.Volume < 67 ? "" : "";
+        SpeedText.Text = mpv.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
+
+        if (dur > 0)
+        {
+            if (!_dragging)
+            {
+                _suppressSlider = true;
+                SeekSlider.Maximum = dur;
+                SeekSlider.Value = Math.Clamp(pos, 0, dur);
+                _suppressSlider = false;
+            }
+            TimeText.Text = $"{Fmt(pos)} / {Fmt(dur)}";
+            var remaining = TimeSpan.FromSeconds(Math.Max(0, dur - pos) / Math.Max(0.1, mpv.Speed));
+            EndsAtText.Text = "Ends at " + DateTime.Now.Add(remaining).ToShortTimeString();
+        }
+
+        if (mpv.TracksVersion != _tracksVersion)
+        {
+            _tracksVersion = mpv.TracksVersion;
+            _tracks = MpvTrack.ParseList(mpv.TrackListJson);
+            var chapters = Chapter.ParseList(mpv.ChapterListJson);
+            if (chapters.Count != _chapters.Count) { _chapters = chapters; DrawChapters(); }
+        }
+
+        UpdateSegments(pos, dur);
+
+        if (_fileLoaded && !_stopped)
+        {
+            if (mpv.Paused != _lastPaused) { _lastPaused = mpv.Paused; _ = ReportProgressAsync(mpv.Paused ? "Pause" : "Unpause"); }
+            else if (DateTime.UtcNow - _lastReport > TimeSpan.FromSeconds(10)) _ = ReportProgressAsync("TimeUpdate");
+            if (mpv.EofReached) HandleEof();
+        }
+
+        // Auto-hide controls + cursor.
+        bool shouldHide = !KeepControls && !mpv.Paused && _fileLoaded && _flyoutsOpen == 0 && !_dragging
+                          && DateTime.UtcNow - _lastPointerMove > TimeSpan.FromSeconds(3) && UpNextCard.Visibility != Visibility.Visible;
+        SetControlsVisible(!shouldHide);
+    }
+
+    private static string Fmt(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+    }
+
+    private void SetControlsVisible(bool visible)
+    {
+        if (visible == _controlsVisible) return;
+        _controlsVisible = visible;
+        if (visible) { FadeOutStoryboard.Stop(); FadeInStoryboard.Begin(); Overlay.IsHitTestVisible = true; }
+        else { FadeInStoryboard.Stop(); FadeOutStoryboard.Begin(); Overlay.IsHitTestVisible = false; PreviewBox.Visibility = Visibility.Collapsed; }
+        ShowCursor(visible);
+    }
+
+    private void ShowCursor(bool show)
+    {
+        if (show == !_cursorHidden) return;
+        _cursorHidden = !show;
+        NativeShowCursor(show);
+    }
+
+    // =================================================================== segments / up next
+
+    private static string SegmentLabel(string? type) => type switch
+    {
+        "Intro" => "Skip intro",
+        "Outro" => "Skip credits",
+        "Recap" => "Skip recap",
+        "Preview" => "Skip preview",
+        "Commercial" => "Skip ad",
+        _ => "Skip",
+    };
+
+    private bool AutoSkip(string? type) => type switch
+    {
+        "Intro" => S.AutoSkipIntro,
+        "Outro" => S.AutoSkipCredits,
+        "Recap" => S.AutoSkipRecap,
+        "Preview" => S.AutoSkipPreview,
+        "Commercial" => true,
+        _ => false,
+    };
+
+    private void UpdateSegments(double pos, double dur)
+    {
+        if (!_fileLoaded || _mpv == null) return;
+        long ticks = (long)(pos * TicksPerSecond);
+        var seg = _segments.FirstOrDefault(s => ticks >= s.StartTicks && ticks < s.EndTicks - TicksPerSecond);
+        bool showSkip = false;
+        if (seg != null)
+        {
+            string key = seg.Id ?? $"{seg.Type}{seg.StartTicks}";
+            bool outroWithNext = seg.Type == "Outro" && _next != null && S.AutoPlayNextEpisode;
+            if (AutoSkip(seg.Type) && !_autoSkipped.Contains(key) && !outroWithNext)
+            {
+                _autoSkipped.Add(key);
+                SeekTo(seg.EndTicks / (double)TicksPerSecond);
+                Toast(SegmentLabel(seg.Type).Replace("Skip", "Skipped"));
+            }
+            else if (S.ShowSkipButtons && !outroWithNext)
+            {
+                SkipButton.Content = SegmentLabel(seg.Type);
+                SkipButton.Tag = seg;
+                showSkip = true;
+            }
+        }
+        SkipButton.Visibility = showSkip ? Visibility.Visible : Visibility.Collapsed;
+
+        // Up next card: at the credits segment, or in the final seconds.
+        if (_next != null && S.AutoPlayNextEpisode && !_upNextDismissed && dur > 0)
+        {
+            var outro = _segments.FirstOrDefault(s => s.Type == "Outro" && s.EndTicks >= (dur - 10) * TicksPerSecond);
+            double trigger = outro != null ? outro.StartTicks / (double)TicksPerSecond : dur - Math.Max(S.NextEpisodeCountdownSeconds, 1);
+            if (pos >= trigger)
+            {
+                if (UpNextCard.Visibility != Visibility.Visible)
+                {
+                    UpNextCard.Visibility = Visibility.Visible;
+                    _upNextDeadline = DateTime.UtcNow.AddSeconds(Math.Min(S.NextEpisodeCountdownSeconds, Math.Max(1, dur - pos)));
+                }
+                var left = (_upNextDeadline!.Value - DateTime.UtcNow).TotalSeconds;
+                UpNextLabel.Text = left > 0 ? $"Up next in {Math.Ceiling(left)} s" : "Up next";
+                if (left <= 0 && !_mpv.Paused) { _upNextDismissed = true; _ = PlayNeighbourAsync(_next); }
+            }
+            else UpNextCard.Visibility = Visibility.Collapsed;
+        }
+        else UpNextCard.Visibility = Visibility.Collapsed;
+    }
+
+    private void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        if (SkipButton.Tag is MediaSegmentDto seg) SeekTo(seg.EndTicks / (double)TicksPerSecond);
+    }
+
+    private void UpNextPlay_Click(object sender, RoutedEventArgs e) => _ = PlayNeighbourAsync(_next);
+
+    private void UpNextHide_Click(object sender, RoutedEventArgs e)
+    {
+        _upNextDismissed = true;
+        UpNextCard.Visibility = Visibility.Collapsed;
+    }
+
+    // =================================================================== seeking & trickplay
+
+    private void SeekTo(double seconds, bool exact = true)
+    {
+        _mpv?.Command("seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), exact ? "absolute+exact" : "absolute+keyframes");
+        _lastReport = DateTime.MinValue; // report soon after seeking
+    }
+
+    private void SeekRelative(double seconds) => _mpv?.Command("seek", seconds.ToString(CultureInfo.InvariantCulture), "relative+exact");
+
+    private void SeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_suppressSlider) return;
+        if (_dragging)
+        {
+            ShowPreview(e.NewValue);
+            if (DateTime.UtcNow - _lastSeekSent > TimeSpan.FromMilliseconds(120))
+            {
+                _lastSeekSent = DateTime.UtcNow;
+                SeekTo(e.NewValue, exact: false);
+            }
+        }
+        else SeekTo(e.NewValue);
+    }
+
+    private void SeekSlider_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        SeekTo(SeekSlider.Value);
+        PreviewBox.Visibility = Visibility.Collapsed;
+    }
+
+    private void SeekSlider_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_dragging || SeekSlider.Maximum <= 1) return;
+        var x = e.GetCurrentPoint(SeekSlider).Position.X;
+        double usable = Math.Max(1, SeekSlider.ActualWidth - 20);
+        double frac = Math.Clamp((x - 10) / usable, 0, 1);
+        ShowPreview(frac * SeekSlider.Maximum);
+    }
+
+    private void SeekSlider_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) PreviewBox.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetupTrickplay(BaseItemDto item)
+    {
+        _trick = null;
+        if (_source?.Id == null || item.Trickplay == null || !item.Trickplay.TryGetValue(_source.Id, out var byWidth) || byWidth.Count == 0)
+        {
+            PreviewClip.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var choice = byWidth.OrderBy(kv => Math.Abs(kv.Value.Width - 320)).First();
+        _trick = choice.Value;
+        _trickWidth = choice.Value.Width;
+        PreviewClip.Visibility = Visibility.Visible;
+        double scale = 240.0 / _trick.Width;
+        PreviewClip.Width = 240;
+        PreviewClip.Height = Math.Round(_trick.Height * scale);
+        PreviewClip.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, PreviewClip.Width, PreviewClip.Height) };
+        PreviewImage.Width = _trick.Width * _trick.TileWidth * scale;
+        PreviewImage.Height = _trick.Height * _trick.TileHeight * scale;
+        PreviewImage.Stretch = Stretch.Fill;
+    }
+
+    private void ShowPreview(double seconds)
+    {
+        PreviewTime.Text = Fmt(seconds);
+        var chapter = _chapters.LastOrDefault(c => c.Time <= seconds);
+        PreviewChapter.Text = chapter?.Title ?? "";
+        PreviewChapter.Visibility = string.IsNullOrEmpty(PreviewChapter.Text) ? Visibility.Collapsed : Visibility.Visible;
+
+        if (_trick is { } t && _item != null && _source?.Id != null && t.Interval > 0)
+        {
+            int perTile = Math.Max(1, t.TileWidth * t.TileHeight);
+            int index = Math.Min(Math.Max(0, t.ThumbnailCount - 1), (int)(seconds * 1000 / t.Interval));
+            int tile = index / perTile, within = index % perTile;
+            if (!_trickTiles.TryGetValue(tile, out var bmp))
+            {
+                bmp = new BitmapImage(new Uri(App.Client.GetTrickplayTileUrl(_item.Id, _source.Id, _trickWidth, tile)));
+                _trickTiles[tile] = bmp;
+            }
+            PreviewImage.Source = bmp;
+            double scale = PreviewClip.Width / t.Width;
+            Canvas.SetLeft(PreviewImage, -(within % t.TileWidth) * t.Width * scale);
+            Canvas.SetTop(PreviewImage, -(within / t.TileWidth) * t.Height * scale);
+        }
+
+        PreviewBox.Visibility = Visibility.Visible;
+        PreviewBox.UpdateLayout();
+        double frac = SeekSlider.Maximum > 0 ? seconds / SeekSlider.Maximum : 0;
+        double x = 10 + frac * Math.Max(1, SeekSlider.ActualWidth - 20);
+        double w = PreviewBox.ActualWidth;
+        Canvas.SetLeft(PreviewBox, Math.Clamp(x - w / 2, 0, Math.Max(0, SeekArea.ActualWidth - w)));
+        Canvas.SetTop(PreviewBox, -PreviewBox.ActualHeight - 8);
+    }
+
+    private void DrawChapters()
+    {
+        ChapterCanvas.Children.Clear();
+        double dur = _mpv?.Duration ?? 0;
+        if (dur <= 0 || _chapters.Count < 2) return;
+        double width = Math.Max(1, SeekArea.ActualWidth - 20);
+        foreach (var c in _chapters.Skip(1))
+        {
+            var tick = new Rectangle { Width = 2, Height = 8, Fill = new SolidColorBrush(Microsoft.UI.Colors.White) { Opacity = 0.7 } };
+            Canvas.SetLeft(tick, c.Time / dur * width - 1);
+            Canvas.SetTop(tick, -2);
+            ChapterCanvas.Children.Add(tick);
+        }
+    }
+
+    // =================================================================== transport buttons
+
+    private void TogglePause() => _mpv?.Command("cycle", "pause");
+    private void PlayPause_Click(object sender, RoutedEventArgs e) => TogglePause();
+    private void SeekBack_Click(object sender, RoutedEventArgs e) => SeekRelative(-10);
+    private void SeekForward_Click(object sender, RoutedEventArgs e) => SeekRelative(30);
+    private void Prev_Click(object sender, RoutedEventArgs e) => _ = PlayNeighbourAsync(_prev);
+    private void Next_Click(object sender, RoutedEventArgs e) => _ = PlayNeighbourAsync(_next);
+    private void Back_Click(object sender, RoutedEventArgs e) => App.Window.ClosePlayer();
+    private void Fullscreen_Click(object sender, RoutedEventArgs e) => App.Window.SetFullscreen(!App.Window.IsFullscreen);
+    private void Stats_Click(object sender, RoutedEventArgs e) => _mpv?.Command("script-binding", "stats/display-stats-toggle");
+
+    private void OnFullscreenChanged() => FullscreenIcon.Glyph = App.Window.IsFullscreen ? "" : "";
+
+    private void Video_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType == PointerDeviceType.Mouse) TogglePause();
+        else { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
+    }
+
+    private void Video_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        TogglePause(); // undo the single tap
+        App.Window.SetFullscreen(!App.Window.IsFullscreen);
+    }
+
+    private void Video_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        int delta = e.GetCurrentPoint(VideoPanel).Properties.MouseWheelDelta;
+        ChangeVolume(delta > 0 ? 5 : -5);
+    }
+
+    private void ChangeVolume(double delta)
+    {
+        if (_mpv == null) return;
+        var v = Math.Clamp(_mpv.Volume + delta, 0, 150);
+        _mpv.SetProperty("volume", v);
+        Toast($"Volume {v:0}%");
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) => _mpv?.SetProperty("volume", e.NewValue);
+
+    private void Mute_Click(object sender, RoutedEventArgs e) => _mpv?.SetProperty("mute", MuteToggle.IsChecked == true);
+
+    private void Root_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        _lastPointerMove = DateTime.UtcNow;
+        SetControlsVisible(true);
+    }
+
+    private void Root_PointerExited(object sender, PointerRoutedEventArgs e) => PreviewBox.Visibility = Visibility.Collapsed;
+
+    // =================================================================== track menus
+
+    private MenuFlyout NewMenu()
+    {
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
+        menu.Opened += (_, _) => _flyoutsOpen++;
+        menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); Root.Focus(FocusState.Programmatic); };
+        return menu;
+    }
+
+    private void AudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mpv == null) return;
+        _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
+        var menu = NewMenu();
+        foreach (var t in _tracks.Where(t => t.Type == "audio"))
+        {
+            var item = new RadioMenuFlyoutItem { Text = t.Label + (t.Details.Length > 0 ? "   ·   " + t.Details : ""), GroupName = "audio", IsChecked = t.Selected };
+            item.Click += (_, _) => SelectAudio(t);
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "No audio tracks", IsEnabled = false });
+        menu.ShowAt(AudioButton);
+    }
+
+    private void SelectAudio(MpvTrack t)
+    {
+        _mpv?.SetProperty("aid", t.Id.ToString());
+        Remember(m => { m.AudioLanguage = t.NormLang; m.AudioTitle = t.Title; });
+        _ = ReportProgressAsync("AudioTrackChange");
+    }
+
+    private void SubsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mpv == null) return;
+        _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
+        var subs = _tracks.Where(t => t.Type == "sub").ToList();
+        var menu = NewMenu();
+
+        var off = new RadioMenuFlyoutItem { Text = "Off", GroupName = "sub", IsChecked = !subs.Any(s => s.Selected && s.Id.ToString() == _mpv.Sid) };
+        off.Click += (_, _) => SelectSubtitle(null);
+        menu.Items.Add(off);
+        foreach (var t in subs)
+        {
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = t.Label + (t.Details.Length > 0 ? "   ·   " + t.Details : "") + (t.IsSigns && !t.Forced ? "   ·   Signs & songs" : ""),
+                GroupName = "sub",
+                IsChecked = t.Id.ToString() == _mpv.Sid,
+            };
+            item.Click += (_, _) => SelectSubtitle(t);
+            menu.Items.Add(item);
+        }
+
+        if (subs.Count > 0)
+        {
+            var secondary = new MenuFlyoutSubItem { Text = "Secondary subtitle", Icon = new FontIcon { Glyph = "" } };
+            var secOff = new RadioMenuFlyoutItem { Text = "Off", GroupName = "sub2", IsChecked = string.IsNullOrEmpty(_mpv.SecondarySid) || _mpv.SecondarySid == "no" };
+            secOff.Click += (_, _) => _mpv?.SetProperty("secondary-sid", "no");
+            secondary.Items.Add(secOff);
+            foreach (var t in subs.Where(s => !s.IsBitmap))
+            {
+                var it = new RadioMenuFlyoutItem { Text = t.Label, GroupName = "sub2", IsChecked = t.Id.ToString() == _mpv.SecondarySid };
+                it.Click += (_, _) => _mpv?.SetProperty("secondary-sid", t.Id.ToString());
+                secondary.Items.Add(it);
+            }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(secondary);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var download = new MenuFlyoutItem { Text = "Search & download subtitles…", Icon = new FontIcon { Glyph = "" } };
+        download.Click += async (_, _) => await OpenSubtitleSearchAsync();
+        menu.Items.Add(download);
+        menu.ShowAt(SubsButton);
+    }
+
+    private void SelectSubtitle(MpvTrack? t)
+    {
+        _userChangedSubs = true;
+        _mpv?.SetProperty("sid", t != null ? t.Id.ToString() : "no");
+        Remember(m =>
+        {
+            m.SubtitleLanguage = t?.NormLang ?? "off";
+            m.SubtitleTitle = t?.Title;
+            m.SubtitleSigns = t?.IsSigns ?? false;
+        });
+        _ = ReportProgressAsync("SubtitleTrackChange");
+    }
+
+    private void Remember(Action<SeriesTrackMemory> update)
+    {
+        if (!S.RememberSeriesTracks || _item?.SeriesId is not string sid) return;
+        if (!S.SeriesTracks.TryGetValue(sid, out var m)) S.SeriesTracks[sid] = m = new SeriesTrackMemory();
+        update(m);
+        App.Settings.Save();
+    }
+
+    private async Task OpenSubtitleSearchAsync()
+    {
+        if (_item == null) return;
+        bool wasPaused = _mpv?.Paused ?? true;
+        _mpv?.SetProperty("pause", true);
+        _flyoutsOpen++;
+        try
+        {
+            var dialog = new SubtitleSearchDialog(_item, _source, _streamUrl) { XamlRoot = XamlRoot, RequestedTheme = ElementTheme.Dark };
+            await dialog.ShowAsync();
+            if (dialog.Result != null)
+            {
+                _userChangedSubs = true;
+                AddSubtitle(dialog.Result, select: true);
+            }
+        }
+        finally
+        {
+            _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+            if (!wasPaused) _mpv?.SetProperty("pause", false);
+            Root.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void SpeedButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = NewMenu();
+        foreach (var sp in new[] { 0.5, 0.75, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0 })
+        {
+            var item = new RadioMenuFlyoutItem { Text = sp.ToString("0.##", CultureInfo.InvariantCulture) + "×", GroupName = "speed", IsChecked = Math.Abs((_mpv?.Speed ?? 1) - sp) < 0.01 };
+            item.Click += (_, _) => _mpv?.SetProperty("speed", sp);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(SpeedButton);
+    }
+
+    // =================================================================== subtitle options flyout
+
+    private bool _subOptionsInit;
+
+    private void SubOptions_Opened(object sender, object e)
+    {
+        if (_mpv == null) return;
+        _subOptionsInit = true;
+        SubDelayText.Text = $"Delay: {_mpv.SubDelay:+0.0;-0.0;0.0} s";
+        SubScaleSlider.Value = _mpv.GetDouble("sub-scale") ?? 1;
+        SubPosSlider.Value = _mpv.GetDouble("sub-pos") ?? 100;
+        var ov = _mpv.GetString("sub-ass-override") ?? "scale";
+        AssOverrideBox.SelectedItem = AssOverrideBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == ov) ?? AssOverrideBox.Items[1];
+        _subOptionsInit = false;
+    }
+
+    private void SubDelay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mpv == null || sender is not Button { Tag: string tag }) return;
+        double d = double.Parse(tag, CultureInfo.InvariantCulture);
+        double v = d == 0 ? 0 : Math.Round(_mpv.SubDelay + d, 2);
+        _mpv.SetProperty("sub-delay", v);
+        SubDelayText.Text = $"Delay: {v:+0.0;-0.0;0.0} s";
+    }
+
+    private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue); }
+    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-pos", Math.Round(e.NewValue)); }
+
+    private void AssOverride_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_subOptionsInit && AssOverrideBox.SelectedItem is ComboBoxItem { Tag: string v }) _mpv?.SetProperty("sub-ass-override", v);
+    }
+
+    // =================================================================== keyboard
+
+    private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_mpv == null || e.OriginalSource is TextBox or PasswordBox) return;
+        bool ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        bool handled = true;
+        switch (e.Key)
+        {
+            case VirtualKey.Space or VirtualKey.K or VirtualKey.GamepadA: TogglePause(); break;
+            case VirtualKey.Left: if (ctrl) _mpv.Command("add", "chapter", "-1"); else SeekRelative(shift ? -1 : -5); break;
+            case VirtualKey.Right: if (ctrl) _mpv.Command("add", "chapter", "1"); else SeekRelative(shift ? 1 : 5); break;
+            case VirtualKey.J: SeekRelative(-S.SeekStepSeconds); break;
+            case VirtualKey.L: SeekRelative(S.SeekStepSeconds); break;
+            case VirtualKey.Up: ChangeVolume(5); break;
+            case VirtualKey.Down: ChangeVolume(-5); break;
+            case VirtualKey.M: _mpv.Command("cycle", "mute"); Toast(_mpv.Muted ? "Unmuted" : "Muted"); break;
+            case VirtualKey.F or VirtualKey.F11: App.Window.SetFullscreen(!App.Window.IsFullscreen); break;
+            case VirtualKey.Enter when InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down):
+                App.Window.SetFullscreen(!App.Window.IsFullscreen); break;
+            case VirtualKey.Escape:
+                if (App.Window.IsFullscreen) App.Window.SetFullscreen(false); else App.Window.ClosePlayer();
+                break;
+            case VirtualKey.N when shift || !ctrl: _ = PlayNeighbourAsync(_next); break;
+            case VirtualKey.P: _ = PlayNeighbourAsync(_prev); break;
+            case VirtualKey.S when ctrl: _mpv.Command("screenshot", "subtitles"); Toast("Screenshot saved to Pictures\\Winfin"); break;
+            case VirtualKey.S: CycleSubtitle(); break;
+            case VirtualKey.A: CycleAudio(); break;
+            case VirtualKey.V: _mpv.Command("cycle", "sub-visibility"); break;
+            case VirtualKey.Z: AdjustSubDelay(-0.1); break;
+            case VirtualKey.X: AdjustSubDelay(0.1); break;
+            case (VirtualKey)219: AdjustSpeed(-0.1); break; // [
+            case (VirtualKey)221: AdjustSpeed(0.1); break;  // ]
+            case VirtualKey.Back: _mpv.SetProperty("speed", 1.0); Toast("Speed 1×"); break;
+            case VirtualKey.I: Stats_Click(this, new RoutedEventArgs()); break;
+            case (VirtualKey)190: _mpv.Command("frame-step"); break;      // .
+            case (VirtualKey)188: _mpv.Command("frame-back-step"); break; // ,
+            case VirtualKey.Home: SeekTo(0); break;
+            default:
+                if (e.Key >= VirtualKey.Number0 && e.Key <= VirtualKey.Number9 && _mpv.Duration > 0)
+                    SeekTo(_mpv.Duration * ((int)e.Key - (int)VirtualKey.Number0) / 10.0);
+                else handled = false;
+                break;
+        }
+        if (handled)
+        {
+            e.Handled = true;
+            if (e.Key is not (VirtualKey.Space or VirtualKey.K)) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
+        }
+    }
+
+    private void CycleSubtitle()
+    {
+        if (_mpv == null) return;
+        var subs = _tracks.Where(t => t.Type == "sub").ToList();
+        if (subs.Count == 0) { Toast("No subtitles"); return; }
+        int cur = subs.FindIndex(t => t.Id.ToString() == _mpv.Sid);
+        var next = cur + 1 < subs.Count ? subs[cur + 1] : null;
+        SelectSubtitle(next);
+        Toast(next == null ? "Subtitles off" : "Subtitles: " + next.Label);
+    }
+
+    private void CycleAudio()
+    {
+        if (_mpv == null) return;
+        var audio = _tracks.Where(t => t.Type == "audio").ToList();
+        if (audio.Count < 2) return;
+        int cur = audio.FindIndex(t => t.Id.ToString() == _mpv.Aid);
+        var next = audio[(cur + 1) % audio.Count];
+        SelectAudio(next);
+        Toast("Audio: " + next.Label);
+    }
+
+    private void AdjustSubDelay(double d)
+    {
+        if (_mpv == null) return;
+        double v = Math.Round(_mpv.SubDelay + d, 2);
+        _mpv.SetProperty("sub-delay", v);
+        Toast($"Subtitle delay {v * 1000:+0;-0;0} ms");
+    }
+
+    private void AdjustSpeed(double d)
+    {
+        if (_mpv == null) return;
+        double v = Math.Clamp(Math.Round(_mpv.Speed + d, 2), 0.25, 4);
+        _mpv.SetProperty("speed", v);
+        Toast($"Speed {v:0.##}×");
+    }
+
+    // =================================================================== misc UI
+
+    private async void Toast(string text)
+    {
+        _toastCts?.Cancel();
+        var cts = _toastCts = new CancellationTokenSource();
+        ToastText.Text = text;
+        ToastBorder.Visibility = Visibility.Visible;
+        try { await Task.Delay(2200, cts.Token); ToastBorder.Visibility = Visibility.Collapsed; }
+        catch (TaskCanceledException) { }
+    }
+
+
+    private void ShowError(string message)
+    {
+        _loading = false;
+        BufferingRing.IsActive = false;
+        ErrorText.Text = message;
+        ErrorPanel.Visibility = Visibility.Visible;
+        SetControlsVisible(true);
+    }
+
+    private static int GetRefreshRate()
+    {
+        var hdc = GetDC(0);
+        try { return GetDeviceCaps(hdc, 116 /* VREFRESH */); }
+        finally { ReleaseDC(0, hdc); }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "ShowCursor")] private static extern int ShowCursorNative(bool show);
+    private static void NativeShowCursor(bool show) => ShowCursorNative(show);
+    [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint hdc);
+    [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(nint hdc, int index);
+}

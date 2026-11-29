@@ -1,0 +1,200 @@
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
+using Winfin.Core;
+using Winfin.Views;
+
+namespace Winfin;
+
+public sealed partial class MainWindow : Window
+{
+    public ShellPage? Shell => RootFrame.Content as ShellPage;
+    public bool IsFullscreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+    public event Action? FullscreenChanged;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        SystemBackdrop = new MicaBackdrop();
+        try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico")); } catch { }
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 920));
+        ApplyTheme();
+        App.Settings.Changed += ApplyTheme;
+        Closed += (_, _) => App.Settings.SaveNow();
+
+
+    }
+
+    public void ApplyTheme()
+    {
+        Root.RequestedTheme = App.Settings.Current.Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+    }
+
+    public async Task StartAsync()
+    {
+        var s = App.Settings.Current;
+        if (s.ServerUrl != null && s.ServerId != null && s.UserId != null && Secrets.Get(Secrets.JellyfinToken(s.ServerId, s.UserId)) is string token)
+        {
+            App.Client.Configure(new Uri(s.ServerUrl), token, s.UserId);
+            RootFrame.Navigate(typeof(ShellPage));
+            try
+            {
+                await App.Client.GetCurrentUserAsync();
+                _ = App.Client.ReportCapabilitiesAsync();
+                // Developer hooks for automated testing.
+                if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), openId);
+                if (Environment.GetEnvironmentVariable("WINFIN_DEV_PLAY") is { Length: > 0 } playId)
+                    OpenPlayer(new PlayRequest { Item = await App.Client.GetItemAsync(playId) });
+            }
+            catch (Jellyfin.JellyfinException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
+            {
+                App.Client.SignOutLocal();
+                RootFrame.Navigate(typeof(LoginPage));
+                RootFrame.BackStack.Clear();
+                ShowMessage("Signed out", "Your session expired. Please sign in again.", InfoBarSeverity.Warning);
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Could not refresh user: " + e.Message);
+                ShowMessage("Server unreachable", e.Message, InfoBarSeverity.Warning);
+            }
+        }
+        else
+        {
+            RootFrame.Navigate(typeof(LoginPage));
+        }
+        _ = CheckForUpdatesAsync();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (!App.Settings.Current.CheckForUpdates || !App.Updates.IsPackaged) return;
+        try
+        {
+            if (await App.Updates.CheckAsync() is Version v)
+            {
+                var install = new Button { Content = "Update and restart" };
+                install.Click += async (_, _) => { install.IsEnabled = false; await App.Updates.InstallAsync(); };
+                ShowMessage("Update available", $"Winfin {v.ToString(3)} is ready to install.", InfoBarSeverity.Informational, install, autoClose: false);
+            }
+        }
+        catch (Exception e) { Log.Warn("Update check failed: " + e.Message); }
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    public void SignedIn()
+    {
+        RootFrame.Navigate(typeof(ShellPage));
+        RootFrame.BackStack.Clear();
+    }
+
+    public void SignedOut()
+    {
+        RootFrame.Navigate(typeof(LoginPage));
+        RootFrame.BackStack.Clear();
+    }
+
+    /// <summary>Navigates the content area (inside the shell).</summary>
+    public void Navigate(Type page, object? parameter = null)
+    {
+        if (RootFrame.Content is PlayerPage) RootFrame.GoBack();
+        Shell?.ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo());
+    }
+
+    public void OpenPlayer(PlayRequest request)
+    {
+        RootFrame.Navigate(typeof(PlayerPage), request, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
+    }
+
+    public void ClosePlayer()
+    {
+        SetFullscreen(false);
+        if (RootFrame.Content is PlayerPage && RootFrame.CanGoBack) RootFrame.GoBack();
+    }
+
+    private void AppTitleBar_BackRequested(TitleBar sender, object args) => GoBack();
+
+    public bool GoBack()
+    {
+        if (RootFrame.Content is PlayerPage)
+        {
+            ClosePlayer();
+            return true;
+        }
+        if (Shell?.ContentFrame.CanGoBack == true)
+        {
+            Shell.ContentFrame.GoBack();
+            return true;
+        }
+        return false;
+    }
+
+    private void AppTitleBar_PaneToggleRequested(TitleBar sender, object args) => Shell?.TogglePane();
+
+    private void RootFrame_Navigated(object sender, NavigationEventArgs e) => UpdateChrome();
+
+    public void UpdateChrome()
+    {
+        bool inShell = RootFrame.Content is ShellPage;
+        bool inPlayer = RootFrame.Content is PlayerPage;
+        SearchBox.Visibility = inShell ? Visibility.Visible : Visibility.Collapsed;
+        AppTitleBar.IsPaneToggleButtonVisible = inShell;
+        AppTitleBar.IsBackButtonEnabled = inPlayer || (Shell?.ContentFrame.CanGoBack ?? false);
+        AppTitleBar.Visibility = inPlayer && IsFullscreen ? Visibility.Collapsed : Visibility.Visible;
+        AppTitleBar.Title = inPlayer ? "" : "Winfin";
+        AppTitleBar.RequestedTheme = inPlayer ? ElementTheme.Dark : ElementTheme.Default;
+        AppTitleBar.Background = inPlayer ? new SolidColorBrush(Microsoft.UI.Colors.Black) : null;
+    }
+
+    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (!string.IsNullOrWhiteSpace(args.QueryText)) Navigate(typeof(SearchPage), args.QueryText.Trim());
+    }
+
+    public void FocusSearch() => SearchBox.Focus(FocusState.Keyboard);
+
+    // ------------------------------------------------------------------ fullscreen
+
+    public void SetFullscreen(bool fullscreen)
+    {
+        if (fullscreen == IsFullscreen) return;
+        AppWindow.SetPresenter(fullscreen ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        UpdateChrome();
+        FullscreenChanged?.Invoke();
+    }
+
+    public void SetTitleText(string text) => AppTitleBar.Title = text;
+
+    // ------------------------------------------------------------------ notifications
+
+    private CancellationTokenSource? _infoCts;
+
+    public void ShowMessage(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational, ButtonBase? action = null, bool autoClose = true)
+    {
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            _infoCts?.Cancel();
+            GlobalInfoBar.Title = title;
+            GlobalInfoBar.Message = message;
+            GlobalInfoBar.Severity = severity;
+            GlobalInfoBar.ActionButton = action;
+            GlobalInfoBar.IsOpen = true;
+            if (!autoClose) return;
+            var cts = _infoCts = new CancellationTokenSource();
+            try { await Task.Delay(TimeSpan.FromSeconds(severity == InfoBarSeverity.Error ? 10 : 6), cts.Token); GlobalInfoBar.IsOpen = false; }
+            catch (TaskCanceledException) { }
+        });
+    }
+}

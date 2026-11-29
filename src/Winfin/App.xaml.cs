@@ -1,32 +1,59 @@
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Winfin.Player.Mpv;
+using Winfin.Core;
+using Winfin.Jellyfin;
+using Winfin.Services;
+using Winfin.Subtitles;
 
 namespace Winfin;
 
 public partial class App : Application
 {
-    private Window? _window;
-    public App() => InitializeComponent();
+    public static string Version { get; } = GetVersion();
+    public static SettingsService Settings { get; private set; } = null!;
+    public static JellyfinClient Client { get; private set; } = null!;
+    public static SubtitleService Subtitles { get; private set; } = null!;
+    public static UpdateService Updates { get; private set; } = null!;
+    public static MainWindow Window { get; private set; } = null!;
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) =>
+        {
+            Debug.WriteLine("Unhandled: " + e.Exception);
+            Log.Error("Unhandled UI exception", e.Exception);
+            e.Handled = true;
+        };
+        if (Environment.GetEnvironmentVariable("WINFIN_TRACE") == "1")
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log.Warn("first-chance: " + e.Exception.GetType().Name + ": " + e.Exception.Message + "\n" + Environment.StackTrace);
+        TaskScheduler.UnobservedTaskException +=(_, e) => { Log.Error("Unobserved task exception", e.Exception); e.SetObserved(); };
+    }
+
+    private static string GetVersion()
+    {
+        try
+        {
+            var v = Windows.ApplicationModel.Package.Current.Id.Version;
+            return $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+        catch
+        {
+            var v = typeof(App).Assembly.GetName().Version;
+            return v is null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var panel = new SwapChainPanel();
-        _window = new Window { Title = "Winfin", Content = panel };
-        _window.Activate();
-        panel.Loaded += (_, _) =>
-        {
-            var mpv = new MpvPlayer();
-            mpv.SetOption("vo", "libmpv");
-            mpv.SetOption("hwdec", "auto-safe");
-            mpv.SetOption("terminal", "no");
-            mpv.Initialize();
-            var r = new MpvD3D11Renderer(mpv);
-            r.Attach(panel);
-            var file = System.Environment.GetEnvironmentVariable("WINFIN_TEST_FILE") ?? "av://lavfi:testsrc2=size=1920x1080:rate=24";
-            mpv.Command("loadfile", file);
-            var t = new DispatcherTimer { Interval = System.TimeSpan.FromSeconds(1) };
-            t.Tick += (_, _) => { _window.Title = $"t={mpv.TimePos:F1} hw={mpv.HwdecCurrent} gpu={r.AdapterName}"; System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "winfin-test.txt"), _window.Title); };
-            t.Start();
-        };
+        Settings = new SettingsService();
+        Client = new JellyfinClient(Settings.Current.DeviceId, Environment.MachineName, Version);
+        Subtitles = new SubtitleService(Client, Settings);
+        Updates = new UpdateService();
+        Settings.SaveNow();
+
+        Window = new MainWindow();
+        Window.Activate();
+        _ = Window.StartAsync();
     }
 }

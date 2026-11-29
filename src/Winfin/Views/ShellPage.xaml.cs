@@ -1,0 +1,123 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
+using Winfin.Core;
+using Winfin.Jellyfin;
+
+namespace Winfin.Views;
+
+public sealed partial class ShellPage : Page
+{
+    public Frame ContentFrame => ContentFrameHost;
+    private readonly List<NavigationViewItem> _libraryItems = [];
+
+    public ShellPage()
+    {
+        InitializeComponent();
+        NavigationCacheMode = NavigationCacheMode.Required;
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        AccountItem.Content = App.Settings.Current.UserName ?? "Account";
+        if (ContentFrame.Content == null)
+        {
+            ContentFrame.Navigate(typeof(HomePage));
+            Nav.SelectedItem = Nav.MenuItems[0];
+        }
+        if (_libraryItems.Count == 0) await LoadLibrariesAsync();
+    }
+
+    public void TogglePane() => Nav.IsPaneOpen = !Nav.IsPaneOpen;
+
+    private async Task LoadLibrariesAsync()
+    {
+        try
+        {
+            var views = await App.Client.GetUserViewsAsync();
+            int insertAt = Nav.MenuItems.IndexOf(LibrariesHeader) + 1;
+            foreach (var v in views.Items)
+            {
+                var item = new NavigationViewItem
+                {
+                    Content = v.Name,
+                    Tag = v,
+                    Icon = new FontIcon { Glyph = GlyphFor(v.CollectionType) },
+                };
+                _libraryItems.Add(item);
+                Nav.MenuItems.Insert(insertAt++, item);
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn("Loading libraries failed: " + e.Message);
+        }
+    }
+
+    public static string GlyphFor(string? collectionType) => collectionType switch
+    {
+        "movies" => "",
+        "tvshows" => "",
+        "music" => "",
+        "boxsets" => "",
+        "homevideos" => "",
+        "photos" => "",
+        "musicvideos" => "",
+        "livetv" => "",
+        "playlists" => "",
+        _ => "",
+    };
+
+    private async void Nav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        var transition = new EntranceNavigationTransitionInfo();
+        if (args.IsSettingsInvoked)
+        {
+            ContentFrame.Navigate(typeof(SettingsPage), null, transition);
+            return;
+        }
+        if (args.InvokedItemContainer is not NavigationViewItem item) return;
+        switch (item.Tag)
+        {
+            case "home": ContentFrame.Navigate(typeof(HomePage), null, transition); break;
+            case "favorites": ContentFrame.Navigate(typeof(LibraryPage), LibraryArgs.Favorites(), transition); break;
+            case "account": await ShowAccountMenuAsync(); break;
+            case BaseItemDto lib: ContentFrame.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(lib), transition); break;
+        }
+    }
+
+    private async Task ShowAccountMenuAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = App.Settings.Current.UserName,
+            Content = $"Signed in to {App.Settings.Current.ServerName} ({App.Settings.Current.ServerUrl})",
+            PrimaryButtonText = "Sign out",
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) await SignOutAsync();
+    }
+
+    public static async Task SignOutAsync()
+    {
+        var s = App.Settings.Current;
+        await App.Client.LogoutAsync();
+        if (s.ServerId != null && s.UserId != null) Secrets.Set(Secrets.JellyfinToken(s.ServerId, s.UserId), null);
+        s.UserId = null;
+        App.Settings.SaveNow();
+        App.Window.SignedOut();
+    }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        App.Window.UpdateChrome();
+        // Keep nav selection in sync with back navigation.
+        if (e.SourcePageType == typeof(HomePage)) Nav.SelectedItem = Nav.MenuItems[0];
+        else if (e.SourcePageType == typeof(SettingsPage)) Nav.SelectedItem = Nav.SettingsItem;
+        else if (e.SourcePageType == typeof(LibraryPage) && e.Parameter is LibraryArgs la)
+            Nav.SelectedItem = la.IsFavorites ? Nav.MenuItems[1] : _libraryItems.FirstOrDefault(i => (i.Tag as BaseItemDto)?.Id == la.ParentId) ?? Nav.SelectedItem;
+    }
+}
