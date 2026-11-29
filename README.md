@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon-256.png" width="128" height="128" alt="Winfin icon"></p>
 
 <h1 align="center">Winfin</h1>
-<p align="center">A fast, Fluent (WinUI 3) Jellyfin client for Windows, built on mpv.<br>
+<p align="center">A fast, beautiful Jellyfin app for Windows, made with anime fans in mind.<br>
 <a href="https://winfin.mcquenji.dev"><b>Download / install</b></a></p>
 
 > [!WARNING]
@@ -10,34 +10,28 @@
 > but did not hand-write or review the code line by line. Treat it accordingly: expect rough edges, read the code
 > before trusting it with anything important, and please file issues.
 
-## Features
+## What you get
 
-**Playback (mpv, direct play only, light on the server)**
-- libmpv embedded through its **Direct3D 11 render API** into a WinUI `SwapChainPanel`. Frames are decoded with
-  **d3d11va on the same GPU device** (zero-copy), with automatic fallback to NVDEC/copy-back/software.
-- Every file is **direct-played** from `/Videos/{id}/stream?static=true`. The server never transcodes, remuxes, burns
-  in or extracts subtitles. Embedded subtitles and fonts are read by mpv straight from the container.
-- Large read-ahead cache (configurable) so slow servers don't stall playback.
-- High-quality scaling profile, debanding, optional smooth motion (display-resample + interpolation).
-- Trickplay seek previews, chapter markers, skip intro/recap/credits/preview (Jellyfin media segments, server 10.10+/12.x),
-  auto-skip, up-next countdown, previous/next episode, playback speed, volume boost to 150 %, stats overlay, screenshots.
-- Progress, pause and track changes are reported to Jellyfin (resume, Next Up and watched state stay in sync).
+- **Smooth playback, every time.** Your PC does the heavy lifting, so videos start instantly in their original quality, even when your server is small, busy or has no graphics card.
+- **Anime subtitles done right.** Fansub styling, signs, karaoke and special fonts look exactly as the subbers intended. Winfin picks the full dialogue track instead of "Signs & Songs" for you.
+- **Your languages, your order.** Rank the audio and subtitle languages you like (e.g. Japanese audio, English subtitles). *Smart* mode only shows subtitles when you don't understand what's being said.
+- **It remembers your choices.** Switch to a different subtitle track once, and the rest of the series uses it too.
+- **Missing subtitles? Found for you.** If an episode has no subtitles in your language, Winfin searches subtitle sites (Jimaku, OpenSubtitles, SubDL, or your server's own plugins), adds the best match and saves it to Jellyfin so every device gets it. You can also search by hand.
+- **Binge-friendly.** Skip intros, recaps and credits with one click or automatically, and the next episode starts on its own.
+- **Pick up where you left off.** Progress and watched status sync with Jellyfin, so you can continue on any device.
+- **Feels like Windows.** Clean Fluent design with light and dark mode, seek previews, chapters, keyboard shortcuts and fullscreen. Sign in with your password or a Quick Connect code.
+- **Always up to date.** Winfin updates itself whenever a new version is released.
 
-**Subtitles (anime-first)**
-- Full ASS/SSA typesetting via libass, with MKV-embedded fonts. Also PGS, VobSub, DVB, SRT, WebVTT and external subtitles stored in Jellyfin.
-- **Ordered language preferences** for audio and subtitles, plus subtitle modes: *Smart* (subtitles only when you don't
-  understand the audio), *Always*, *Only forced / signs & songs*, *File default*, *Off*.
-- Prefers full dialogue over *Signs & Songs* tracks, styled ASS over SRT, avoids SDH. All of these can be toggled.
-- **Remembers your track choice per series**, so switching to e.g. "Dialogue [Group]" carries over to the next episodes.
-- Secondary subtitles, subtitle delay, size, position, and ASS style override.
-- **Subtitle downloads** from Jellyfin's server providers (e.g. OpenSubtitles plugin), **Jimaku** (anime),
-  **OpenSubtitles.com** and **SubDL**: manual search, plus **automatic download** when your preferred language is missing.
-  Downloads are **uploaded to Jellyfin** so every client gets them (needs subtitle-management permission).
+<details>
+<summary><b>Under the hood</b> (for the curious)</summary>
 
-**Library**
-- Home (continue watching, next up, recently added per library), library grids with sort/filter/genre, favourites,
-  search, series → seasons → episodes, cast & crew, similar items, media info, mark watched/favourite.
-- Sign in with username/password or **Quick Connect**.
+- Playback uses libmpv through its Direct3D 11 render API, drawn into a WinUI `SwapChainPanel`, with zero-copy d3d11va hardware decoding (NVDEC / software as fallback).
+- Everything is direct-played (`/Videos/{id}/stream?static=true`). The server never transcodes, remuxes, burns in or extracts subtitles. mpv reads embedded subtitles and fonts straight from the file.
+- libass for ASS/SSA. PGS, VobSub, DVB, SRT, WebVTT and external subtitles stored in Jellyfin are supported too.
+- Skip buttons use Jellyfin media segments (server 10.10+ / 12.x). Seek previews use Jellyfin trickplay images.
+- Downloaded subtitles are uploaded with `POST /Videos/{id}/Subtitles` (needs the user's subtitle-management permission), or downloaded server-side for Jellyfin providers.
+
+</details>
 
 ## Install
 
@@ -45,8 +39,8 @@
 irm https://winfin.mcquenji.dev/install.ps1 | iex
 ```
 
-The script trusts the self-signed package certificate once (admin prompt), then installs through the
-`.appinstaller` feed, so Windows checks for updates on every launch. *Settings → Updates* can also install them in-app.
+You need a Jellyfin server. The script trusts the app's signing certificate once (you'll see an admin prompt), then installs Winfin
+so that it updates itself automatically. Prefer clicking? See the [download page](https://winfin.mcquenji.dev).
 
 ## Keyboard shortcuts (player)
 

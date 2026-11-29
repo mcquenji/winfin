@@ -4,88 +4,201 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winfin</title>
-  <meta name="description" content="A fast, Fluent Jellyfin client for Windows, built on mpv.">
+  <meta name="description" content="Winfin is a fast, beautiful Jellyfin app for Windows. Smooth playback, perfect anime subtitles, and your languages in your order.">
+  <meta property="og:title" content="Winfin, a Jellyfin app for Windows">
+  <meta property="og:description" content="Smooth playback, perfect anime subtitles, and your languages in your order.">
+  <meta property="og:image" content="https://winfin.mcquenji.dev/icon.png">
   <link rel="icon" href="icon.png">
   <style>
     :root {
-      --bg: #f3f3f3; --card: #ffffff; --text: #1b1b1b; --muted: #5e5e5e; --stroke: #e5e5e5;
-      --accent: #1f6bff; --accent-2: #62c0ff; --warn-bg: #fff4ce; --warn-text: #5c4400;
+      --bg: #f5f6fa; --bg-2: #eef1f8; --card: #ffffff; --text: #16181d; --muted: #5b6170; --stroke: #e3e6ee;
+      --accent: #1f6bff; --accent-2: #62c0ff; --accent-soft: rgba(31,107,255,.10);
+      --warn-bg: #fff6d6; --warn-text: #5c4400; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.06);
     }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #1c1c1c; --card: #2b2b2b; --text: #f3f3f3; --muted: #a8a8a8; --stroke: #3a3a3a; --warn-bg: #433519; --warn-text: #fce100; }
+      :root {
+        --bg: #111318; --bg-2: #161a22; --card: #1b1f28; --text: #f1f3f8; --muted: #a3a9b8; --stroke: #2a303c;
+        --accent-soft: rgba(98,192,255,.12); --warn-bg: #3a2f12; --warn-text: #ffd866; --shadow: none;
+      }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-    main { max-width: 920px; margin: 0 auto; padding: 56px 16px 72px; }
-    .hero { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
-    .hero img { width: 120px; height: 120px; }
-    h1 { font: 600 44px/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 6px; }
-    .tag { color: var(--muted); font-size: 18px; margin: 0; }
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 600;
-           border: 1px solid var(--stroke); color: var(--text); background: var(--card); }
-    .btn.primary { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; border: none; }
-    .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
-    .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 10px; padding: 20px 24px; margin-top: 22px; }
-    .warn { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
-    h2 { font-size: 20px; margin: 0 0 10px; }
-    code, pre { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
-    pre { background: var(--bg); border: 1px solid var(--stroke); border-radius: 6px; padding: 12px 14px; overflow-x: auto; margin: 8px 0; }
-    ol, ul { padding-left: 20px; margin: 6px 0; }
-    li { margin: 4px 0; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 22px; }
-    .grid .card { margin: 0; }
-    .grid h3 { margin: 0 0 6px; font-size: 16px; }
-    .grid p { margin: 0; color: var(--muted); }
-    footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font: 16px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
     a { color: var(--accent); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+
+    /* hero */
+    .hero { position: relative; overflow: hidden; padding: 72px 0 56px;
+            background: radial-gradient(1200px 500px at 85% -10%, rgba(98,192,255,.28), transparent 60%),
+                        radial-gradient(900px 500px at -10% 10%, rgba(31,107,255,.18), transparent 60%), var(--bg-2); }
+    .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 40px; align-items: center; }
+    .hero h1 { font: 700 clamp(40px, 6vw, 64px)/1.05 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 14px; letter-spacing: -.02em; }
+    .hero h1 span { background: linear-gradient(120deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .lead { font-size: 20px; color: var(--muted); margin: 0 0 26px; max-width: 34em; }
+    .hero-art { display: flex; justify-content: center; }
+    .hero-art img { width: min(280px, 70vw); height: auto; filter: drop-shadow(0 24px 40px rgba(31,107,255,.35)); }
+    .cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 8px; font-weight: 600;
+           text-decoration: none; border: 1px solid var(--stroke); color: var(--text); background: var(--card); }
+    .btn.primary { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; border: none; box-shadow: 0 8px 20px rgba(31,107,255,.3); }
+    .meta { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+    section { padding: 56px 0 8px; }
+    h2 { font: 650 30px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 8px; letter-spacing: -.01em; }
+    .sub { color: var(--muted); margin: 0 0 28px; font-size: 17px; }
+
+    /* features */
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+    .feature { background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
+    .feature .ico { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: 12px; }
+    .feature h3 { margin: 0 0 6px; font-size: 18px; }
+    .feature p { margin: 0; color: var(--muted); }
+
+    /* install */
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; counter-reset: step; }
+    .step { min-width: 0; background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
+    .step::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+                    background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; font-weight: 700; margin-bottom: 10px; }
+    .step h3 { margin: 0 0 6px; font-size: 17px; }
+    .step p { margin: 0; color: var(--muted); }
+    .cmd { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--stroke); border-radius: 8px; padding: 8px 8px 8px 12px; margin-top: 12px; }
+    .cmd code { flex: 1; min-width: 0; font: 13.5px "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; }
+    .cmd button { border: 1px solid var(--stroke); background: var(--card); color: var(--text); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+    details { margin-top: 16px; background: var(--card); border: 1px solid var(--stroke); border-radius: 12px; padding: 14px 18px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details ol { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
+
+    /* faq */
+    .faq { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 16px; }
+    .faq div { background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 20px 22px; }
+    .faq h3 { margin: 0 0 6px; font-size: 16px; }
+    .faq p { margin: 0; color: var(--muted); }
+
+    .notice { margin-top: 56px; background: var(--warn-bg); color: var(--warn-text); border-radius: 14px; padding: 18px 22px; }
+    footer { color: var(--muted); font-size: 14px; padding: 36px 0 48px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+
+    @media (max-width: 760px) {
+      .hero { padding: 48px 0 40px; }
+      .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+      .hero-art { order: -1; justify-content: flex-start; }
+      .hero-art img { width: 120px; }
+      .lead { font-size: 18px; }
+    }
   </style>
 </head>
 <body>
-<main>
-  <section class="hero">
-    <img src="icon.png" alt="">
+<header class="hero">
+  <div class="wrap">
     <div>
-      <h1>Winfin</h1>
-      <p class="tag">A fast, Fluent Jellyfin client for Windows, built on mpv.</p>
-      <div class="actions">
-        <a class="btn primary" href="#install">Install Winfin {{VERSION}}</a>
-        <a class="btn" href="Winfin.appinstaller">App Installer file</a>
-        <a class="btn" href="https://github.com/mcquenji/winfin/releases">All releases</a>
+      <h1>Your Jellyfin library, <span>beautifully at home on Windows.</span></h1>
+      <p class="lead">Winfin plays everything smoothly, gets anime subtitles exactly right and always picks the audio and subtitle languages you want.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Get Winfin for Windows</a>
+        <a class="btn" href="#features">See what it does</a>
       </div>
-      <div class="meta">Version {{VERSION}} · {{DATE}} · Windows 10 1904x / 11, x64 · <a href="CHANGELOG.md">Changelog</a></div>
+      <div class="meta">Version {{VERSION}} · released {{DATE}} · Free · Windows 10 &amp; 11 · <a href="CHANGELOG.md">What's new</a></div>
+    </div>
+    <div class="hero-art"><img src="icon.png" alt="Winfin app icon"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="features">
+    <h2>Made for watching</h2>
+    <p class="sub">Everything you need for movie nights and binge sessions, and nothing in the way.</p>
+    <div class="features">
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></div>
+        <h3>Smooth playback, every time</h3>
+        <p>Your PC does the heavy lifting, so videos play instantly in their original quality, even when your server is small or busy.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 8v2h7v-2H6zm9 0v2h3v-2h-3zM6 9v2h3V9H6zm5 0v2h7V9h-7z"/></svg></div>
+        <h3>Anime subtitles done right</h3>
+        <p>Fansub styling, signs, karaoke and special fonts look exactly as intended. Winfin picks the full dialogue track instead of "Signs &amp; Songs".</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6C8 5.5 7.6 6.7 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4z"/></svg></div>
+        <h3>Your languages, your order</h3>
+        <p>Rank the audio and subtitle languages you like. Smart mode only shows subtitles when you don't understand what's being said.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg></div>
+        <h3>Missing subtitles? Found for you</h3>
+        <p>If an episode has no subtitles in your language, Winfin looks for them online, adds the best match and saves it to your Jellyfin server for everyone.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.5v13a1 1 0 0 0 1.5.86L15 14.2V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v3.8L6.5 4.64A1 1 0 0 0 5 5.5zM19 5a1 1 0 0 1 1 1v12a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1z"/></svg></div>
+        <h3>Binge-friendly</h3>
+        <p>Skip intros, recaps and credits with one click (or automatically), the next episode starts on its own, and you can pick up where you left off on any device.</p>
+      </div>
+      <div class="feature">
+        <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg></div>
+        <h3>Feels like Windows</h3>
+        <p>Clean Fluent design with light and dark mode, seek previews, keyboard shortcuts and fullscreen. Sign in with a Quick Connect code, and Winfin keeps itself up to date.</p>
+      </div>
     </div>
   </section>
 
-  <div class="card warn">
-    <strong>Heads-up: this project was entirely vibe coded.</strong>
-    All of it, from the code and installer to this page, was written by an AI coding agent (Claude) from prompts. Expect rough edges.
-  </div>
-
-  <div class="card" id="install">
-    <h2>Install</h2>
-    <p>Open PowerShell and run:</p>
-    <pre>irm https://winfin.mcquenji.dev/install.ps1 | iex</pre>
-    <p>This trusts Winfin's signing certificate once (you'll see an admin prompt), then installs the app through Windows App Installer. Updates are checked every time Winfin starts, and you can also update from <em>Settings → Updates</em>.</p>
+  <section id="install">
+    <h2>Install in a minute</h2>
+    <p class="sub">You'll need a Jellyfin server. Then:</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Open PowerShell</h3>
+        <p>Press <kbd>Win</kbd>, type <em>PowerShell</em> and open it.</p>
+      </div>
+      <div class="step">
+        <h3>Paste this command</h3>
+        <p>It sets everything up, including automatic updates.</p>
+        <div class="cmd"><code id="cmd">irm https://winfin.mcquenji.dev/install.ps1 | iex</code><button type="button" id="copy">Copy</button></div>
+      </div>
+      <div class="step">
+        <h3>Confirm and enjoy</h3>
+        <p>Click <em>Yes</em> on the one-time security prompt, then open Winfin from the Start menu and sign in to your server.</p>
+      </div>
+    </div>
     <details>
-      <summary>Manual install</summary>
+      <summary>Prefer to install by hand?</summary>
       <ol>
-        <li>Download <a href="Winfin.cer">Winfin.cer</a>, open it, choose <em>Install Certificate → Local Machine → Trusted People</em>.</li>
-        <li>Download and open <a href="Winfin.appinstaller">Winfin.appinstaller</a>. Installing through this file keeps automatic updates working.</li>
+        <li>Download <a href="Winfin.cer">Winfin.cer</a>, open it and choose <em>Install Certificate → Local Machine → Place all certificates in: Trusted People</em>.</li>
+        <li>Download and open <a href="Winfin.appinstaller">Winfin.appinstaller</a>, then click <em>Install</em>. Installing this way keeps automatic updates working.</li>
+        <li>Older versions are on the <a href="https://github.com/mcquenji/winfin/releases">releases page</a>.</li>
       </ol>
     </details>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <div class="faq">
+      <div><h3>Is Winfin free?</h3><p>Yes, and it's open source. There are no accounts, ads or tracking. It only talks to your own Jellyfin server and the subtitle sites you turn on.</p></div>
+      <div><h3>Why is there a security prompt?</h3><p>Winfin isn't sold through the Microsoft Store, so Windows has to be told once to trust its publisher. After that, updates arrive automatically when you start Winfin.</p></div>
+      <div><h3>Will it slow down my server?</h3><p>No. Winfin plays files as they are, so your server never has to convert video. That's ideal for servers without a graphics card.</p></div>
+      <div><h3>Which subtitle sites are supported?</h3><p>Your Jellyfin server's own subtitle plugins, Jimaku (great for anime), OpenSubtitles and SubDL. Add your free API keys in Settings.</p></div>
+    </div>
+  </section>
+
+  <div class="notice">
+    <strong>Heads-up: Winfin was entirely vibe coded.</strong>
+    Everything, from the app and installer to this page, was written by an AI coding agent (Claude) from prompts. Expect the odd rough edge.
+    <a href="https://github.com/mcquenji/winfin/issues">Report a problem</a>.
   </div>
 
-  <div class="grid">
-    <div class="card"><h3>Smooth, light on your server</h3><p>Direct-plays everything with mpv and GPU decoding (D3D11VA / NVDEC). The server only sends the original file and never transcodes.</p></div>
-    <div class="card"><h3>Made for anime</h3><p>Full ASS/SSA typesetting with embedded fonts, PGS/VobSub, signs &amp; songs detection, secondary subtitles and per-series track memory.</p></div>
-    <div class="card"><h3>Your languages, in order</h3><p>Ordered audio and subtitle language preferences with Smart, Always, Forced-only modes.</p></div>
-    <div class="card"><h3>Subtitle downloads</h3><p>Search Jellyfin's providers, Jimaku, OpenSubtitles and SubDL, auto-download missing subtitles and save them back to Jellyfin.</p></div>
-    <div class="card"><h3>Skip intros &amp; credits</h3><p>Uses Jellyfin media segments for skip buttons, auto-skip and an up-next countdown.</p></div>
-    <div class="card"><h3>Fluent design</h3><p>WinUI 3 with Mica, trickplay seek previews, chapters, keyboard shortcuts and Quick Connect sign-in.</p></div>
-  </div>
-
-  <footer>Winfin is an unofficial client and is not affiliated with the Jellyfin project. Source on <a href="https://github.com/mcquenji/winfin">GitHub</a>.</footer>
+  <footer>
+    <span>Winfin is an unofficial app and isn't affiliated with the Jellyfin project.</span>
+    <span><a href="https://github.com/mcquenji/winfin">Source code</a> · <a href="https://github.com/mcquenji/winfin/releases">Releases</a> · <a href="CHANGELOG.md">Changelog</a></span>
+  </footer>
 </main>
+
+<script>
+  document.getElementById('copy').addEventListener('click', async (e) => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('cmd').textContent);
+      e.target.textContent = 'Copied';
+      setTimeout(() => (e.target.textContent = 'Copy'), 1800);
+    } catch { /* clipboard unavailable */ }
+  });
+</script>
 </body>
 </html>
