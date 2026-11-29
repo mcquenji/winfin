@@ -33,9 +33,24 @@
                         </StackPanel>
                     </Button>
                     <StackPanel x:Name="QuickConnectPanel" Visibility="Collapsed" Spacing="6" HorizontalAlignment="Center">
-                        <TextBlock Text="Enter this code in another signed-in Jellyfin app (Settings → Quick Connect):" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Text="Your code is copied. Paste it on the Quick Connect page that just opened in your browser (sign in there if asked), or enter it in any signed-in Jellyfin app."
+                                   TextWrapping="Wrap" TextAlignment="Center" />
                         <TextBlock x:Name="QuickConnectCode" HorizontalAlignment="Center" FontSize="36" FontWeight="SemiBold" IsTextSelectionEnabled="True" CharacterSpacing="200" />
-                        <ProgressBar IsIndeterminate="True" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <Button Click="CopyQuickConnectCode_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE8C8;" FontSize="14" />
+                                    <TextBlock x:Name="CopyCodeText" Text="Copy code" />
+                                </StackPanel>
+                            </Button>
+                            <Button Click="OpenQuickConnectPage_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+                                    <TextBlock Text="Open page" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <ProgressBar IsIndeterminate="True" Margin="0,4,0,0" />
                     </StackPanel>
                     <HyperlinkButton Content="Use a different server" HorizontalAlignment="Center" Click="ChangeServer_Click" />
                 </StackPanel>

@@ -105,6 +105,8 @@ public sealed partial class LoginPage : Page
             var qc = await App.Client.QuickConnectInitiateAsync(cts.Token);
             QuickConnectCode.Text = qc.Code;
             QuickConnectPanel.Visibility = Visibility.Visible;
+            CopyQuickConnectCode();
+            OpenQuickConnectPage();
             while (!cts.IsCancellationRequested)
             {
                 await Task.Delay(2500, cts.Token);
@@ -121,6 +123,36 @@ public sealed partial class LoginPage : Page
         catch (Exception ex) { ShowError(ex.Message); }
         finally { QuickConnectPanel.Visibility = Visibility.Collapsed; }
     }
+
+    private void CopyQuickConnectCode()
+    {
+        if (string.IsNullOrEmpty(QuickConnectCode.Text)) return;
+        try
+        {
+            var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            data.SetText(QuickConnectCode.Text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+            CopyCodeText.Text = "Copied";
+        }
+        catch (Exception ex) { Log.Warn("Copying Quick Connect code failed: " + ex.Message); }
+    }
+
+    /// <summary>Opens the server's web UI on its Quick Connect page (Jellyfin web route <c>/web/#/quickconnect</c>).</summary>
+    private void OpenQuickConnectPage()
+    {
+        if (_serverUri == null) return;
+        try
+        {
+            var url = new Uri(_serverUri, "web/#/quickconnect").ToString();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log.Warn("Opening Quick Connect page failed: " + ex.Message); }
+    }
+
+    private void CopyQuickConnectCode_Click(object sender, RoutedEventArgs e) => CopyQuickConnectCode();
+
+    private void OpenQuickConnectPage_Click(object sender, RoutedEventArgs e) => OpenQuickConnectPage();
 
     private async Task CompleteAsync(AuthenticationResult res)
     {
