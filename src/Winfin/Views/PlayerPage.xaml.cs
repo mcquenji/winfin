@@ -335,37 +335,58 @@ public sealed partial class PlayerPage : Page
         var item = _item;
         var source = _source;
 
-        // External subtitles live next to the media on the server: the server just serves the file, no processing.
-        var externals = source.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal).ToList();
-        if (externals.Count > 0)
-        {
-            var mpv = _mpv;
-            await Task.Run(() =>
-            {
-                foreach (var s in externals)
-                {
-                    if (ct.IsCancellationRequested) return;
-                    var url = App.Client.GetSubtitleUrl(item.Id, source.Id!, s);
-                    _externalSubIndex[url] = s.Index;
-                    mpv.CommandSync("sub-add", url, "auto", s.Title ?? s.DisplayTitle ?? "External", s.Language ?? "");
-                }
-            }, ct);
-        }
-        if (ct.IsCancellationRequested || _mpv == null) return;
-
+        // 1) Pick tracks right away from what's inside the file, so the file's own default
+        //    (often "Signs & Songs") is never what you end up watching while the server is busy.
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         _chapters = Chapter.ParseList(_mpv.GetString("chapter-list"));
         DrawChapters();
-
-        var memory = SeriesMemory();
-        var audio = TrackSelector.PickAudio(_tracks, S, memory);
-        var sub = TrackSelector.PickSubtitle(_tracks, audio, S, memory);
+        var audio = TrackSelector.PickAudio(_tracks, S, SeriesMemory());
         if (audio != null) _mpv.SetProperty("aid", audio.Id.ToString());
-        _mpv.SetProperty("sid", sub != null ? sub.Id.ToString() : "no");
-        Log.Info($"Tracks: {_tracks.Count(t => t.Type == "audio")} audio, {_tracks.Count(t => t.Type == "sub")} subs ({externals.Count} external); picked audio={audio?.Label} sub={sub?.Label ?? "off"}");
-
+        ApplySubtitleSelection(audio, "embedded");
         _ = ReportStartAsync();
+
+        // 2) Subtitles stored on the server: the server re-encodes every text subtitle when serving it, which can take
+        //    many seconds per file. Fetch them in parallel (locally cached) and re-pick as each one arrives.
+        var externals = source.MediaStreams.Where(m => m.Type == "Subtitle" && m.IsExternal).ToList();
+        var started = DateTime.UtcNow;
+        await Task.WhenAll(externals.Select(async s =>
+        {
+            try
+            {
+                string target = SubtitleCache.IsCacheable(s)
+                    ? await SubtitleCache.GetAsync(App.Client, item.Id, source.Id!, s, ct)
+                    : App.Client.GetSubtitleUrl(item.Id, source.Id!, s);
+                if (ct.IsCancellationRequested || _mpv == null || _item != item) return;
+                _externalSubIndex[target] = s.Index;
+                // A meaningful title only (Jellyfin often reports names like "0" for downloaded files).
+                var title = s.Title is { } t && t.Any(char.IsLetter) ? t : "";
+                var mpv = _mpv;
+                await Task.Run(() => mpv.CommandSync("sub-add", target, "auto", title, s.Language ?? ""), ct);
+                if (ct.IsCancellationRequested || _mpv == null || _item != item) return;
+                if (!_userChangedSubs) ApplySubtitleSelection(audio, "server");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { Log.Warn($"Loading server subtitle {s.Index} ({s.Language}) failed: {e.Message}"); }
+        }));
+        if (ct.IsCancellationRequested || _mpv == null || _item != item) return;
+        if (externals.Count > 0)
+            Log.Info($"Loaded {externals.Count} server subtitle(s) in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
+
+        // 3) Only now (everything known) decide whether anything needs downloading, so nothing gets downloaded twice.
+        _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         _ = AutoDownloadSubtitlesAsync(audio, ct);
+    }
+
+    /// <summary>(Re)picks the subtitle track from the current track list according to the user's preferences.</summary>
+    private void ApplySubtitleSelection(MpvTrack? audio, string stage)
+    {
+        if (_mpv == null) return;
+        _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
+        var sub = TrackSelector.PickSubtitle(_tracks, audio, S, SeriesMemory());
+        var want = sub != null ? sub.Id.ToString() : "no";
+        if (_mpv.GetString("sid") == want) return;
+        _mpv.SetPropertySync("sid", want);
+        Log.Info($"Tracks ({stage}): {_tracks.Count(t => t.Type == "audio")} audio, {_tracks.Count(t => t.Type == "sub")} subs; audio={audio?.Label} sub={sub?.Label ?? "off"}");
     }
 
     private SeriesTrackMemory? SeriesMemory()
@@ -427,6 +448,13 @@ public sealed partial class PlayerPage : Page
             if (_next != null)
             {
                 UpNextTitle.Text = $"{ItemViewModel.EpisodeCode(_next)} · {_next.Name}";
+                // Warm the subtitle cache for the next episode once the current one has settled.
+                var nextId = _next.Id;
+                _ = Task.Run(async () =>
+                {
+                    try { await Task.Delay(TimeSpan.FromSeconds(20), ct); await SubtitleCache.PrefetchAsync(App.Client, nextId, ct); }
+                    catch (OperationCanceledException) { }
+                });
                 var img = App.Client.LandscapeImage(_next, 400);
                 UpNextImage.Source = img != null ? new BitmapImage(new Uri(img)) { DecodePixelWidth = 280 } : null;
             }

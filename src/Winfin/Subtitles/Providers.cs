@@ -50,7 +50,7 @@ public sealed class JellyfinSubtitleProvider(JellyfinClient client, SettingsServ
     public string Id => "jellyfin";
     public string Name => "Jellyfin server";
     public bool IsEnabled => settings.Current.JellyfinProviderEnabled;
-    public bool AttachesOnServer => true;
+    public bool AttachesOnServer => false;
 
     public async Task<List<SubtitleCandidate>> SearchAsync(SubtitleSearchContext ctx, string language3, CancellationToken ct)
     {
@@ -74,10 +74,22 @@ public sealed class JellyfinSubtitleProvider(JellyfinClient client, SettingsServ
         }).ToList();
     }
 
+    /// <summary>
+    /// Fetches the file through the server's provider and returns it, so Winfin shows it immediately and then
+    /// stores it via the regular upload (which reports failures, unlike the server-side download endpoint).
+    /// </summary>
     public async Task<DownloadedSubtitle?> DownloadAsync(SubtitleCandidate c, SubtitleSearchContext ctx, CancellationToken ct)
     {
-        await client.DownloadRemoteSubtitleAsync(ctx.Item.Id, c.Id, ct).ConfigureAwait(false);
-        return null;
+        var (data, contentType) = await client.GetRemoteSubtitleFileAsync(c.Id, ct).ConfigureAwait(false);
+        var format = !string.IsNullOrWhiteSpace(c.Format) ? c.Format!.ToLowerInvariant() : contentType switch
+        {
+            "text/x-ssa" or "text/x-ass" => "ass",
+            "text/vtt" => "vtt",
+            _ => "srt",
+        };
+        if (format == "subrip") format = "srt";
+        var name = $"{(string.IsNullOrWhiteSpace(c.Name) ? "subtitle" : c.Name)}.{format}";
+        return SubtitleArchive.Unpack(data, name, c.Language, ctx.Episode, c.HearingImpaired);
     }
 }
 

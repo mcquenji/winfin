@@ -59,6 +59,9 @@ public sealed partial class SettingsPage : Page
         Load();
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_DROPDOWN") == "1")
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SubModeBox.IsDropDownOpen = true);
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_FLYOUT") == "1")
+            ClearMemoryButton.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                Popups.Acrylic(new Flyout { Content = new TextBlock { Text = "Flyout test", Margin = new Thickness(40) } }).ShowAt(ClearMemoryButton));
         if (double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_SCROLL"), out var offset))
             SettingsScroller.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => SettingsScroller.ChangeView(null, offset, null, true));

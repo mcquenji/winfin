@@ -345,6 +345,20 @@ public sealed class JellyfinClient
     public Task DownloadRemoteSubtitleAsync(string itemId, string subtitleId, CancellationToken ct = default)
         => SendAsync(Req(HttpMethod.Post, $"/Items/{itemId}/RemoteSearch/Subtitles/{Q(subtitleId)}"), ct);
 
+    /// <summary>
+    /// Fetches a remote subtitle's file through the server's providers without saving it.
+    /// Unlike the "download" endpoint (which swallows provider errors and only queues an item refresh),
+    /// this returns the file right away or fails with a real error.
+    /// </summary>
+    public async Task<(byte[] data, string? contentType)> GetRemoteSubtitleFileAsync(string subtitleId, CancellationToken ct = default)
+    {
+        using var res = await _http.SendAsync(Req(HttpMethod.Get, $"/Providers/Subtitles/Subtitles/{Q(subtitleId)}"), ct).ConfigureAwait(false);
+        await EnsureOk(res).ConfigureAwait(false);
+        var data = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        if (data.Length == 0) throw new JellyfinException("The server's subtitle provider returned an empty file.");
+        return (data, res.Content.Headers.ContentType?.MediaType);
+    }
+
     public Task UploadSubtitleAsync(string itemId, string language3, string format, byte[] data, bool forced = false, bool hearingImpaired = false, CancellationToken ct = default)
         => PostAsync($"/Videos/{itemId}/Subtitles", new UploadSubtitleRequest
         {
@@ -357,6 +371,16 @@ public sealed class JellyfinClient
 
     public Task DeleteSubtitleAsync(string itemId, int index, CancellationToken ct = default)
         => SendAsync(Req(HttpMethod.Delete, $"/Videos/{itemId}/Subtitles/{index}"), ct);
+
+    /// <summary>Downloads an authenticated server resource (e.g. a subtitle file).</summary>
+    public async Task<byte[]> GetBytesAsync(string url, CancellationToken ct = default)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("Authorization", AuthorizationHeader);
+        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        await EnsureOk(res).ConfigureAwait(false);
+        return await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>Reads a byte range of the original file (used for OpenSubtitles moviehash). Tiny, cheap for the server.</summary>
     public async Task<byte[]> ReadRangeAsync(string url, long from, int length, CancellationToken ct = default)
