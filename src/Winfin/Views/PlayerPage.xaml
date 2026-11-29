@@ -11,6 +11,12 @@
 
     <Grid x:Name="Root" Background="Black"
           PointerMoved="Root_PointerMoved" PointerExited="Root_PointerExited">
+        <Grid.Resources>
+            <!-- Disabled overlay buttons (e.g. no previous episode) just dim instead of showing a grey box over the video. -->
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#59FFFFFF" />
+        </Grid.Resources>
 
         <SwapChainPanel x:Name="VideoPanel" Tapped="Video_Tapped" DoubleTapped="Video_DoubleTapped" PointerWheelChanged="Video_PointerWheelChanged" />
 
@@ -79,7 +85,7 @@
             </StackPanel>
 
             <!-- Bottom bar -->
-            <Grid Grid.Row="2" Padding="24,56,24,14">
+            <Grid x:Name="BottomBar" Grid.Row="2" Padding="24,56,24,14">
                 <Grid.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#00000000" />

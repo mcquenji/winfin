@@ -62,6 +62,7 @@ public sealed partial class PlayerPage : Page
     private DateTime _lastSeekSent;
     private DateTime _lastPointerMove = DateTime.UtcNow;
     private bool _controlsVisible = true;
+    private double _userSubPos = 100; // the user's chosen sub-pos; the controls raise it temporarily
     private bool _cursorHidden;
     private bool _upNextDismissed;
     private DateTime? _upNextDeadline;
@@ -81,6 +82,7 @@ public sealed partial class PlayerPage : Page
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekArea.SizeChanged += (_, _) => DrawChapters();
+        Root.SizeChanged += (_, _) => ApplySubPos();
         Popups.Acrylic(VolumeFlyout);
         Popups.Acrylic(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
@@ -223,7 +225,8 @@ public sealed partial class PlayerPage : Page
         O("sub-border-size", S.SubtitleBorderSize.ToString(CultureInfo.InvariantCulture));
         O("sub-shadow-offset", S.SubtitleShadowOffset.ToString(CultureInfo.InvariantCulture));
         if (S.SubtitleBackgroundBox) { O("sub-border-style", "opaque-box"); O("sub-back-color", "#99000000"); }
-        O("sub-pos", Math.Clamp(S.SubtitlePosition, 50, 100).ToString(CultureInfo.InvariantCulture));
+        _userSubPos = Math.Clamp(S.SubtitlePosition, 50, 100);
+        O("sub-pos", EffectiveSubPos().ToString(CultureInfo.InvariantCulture));
         O("blend-subtitles", S.SubtitleBlendWithVideo || S.SmoothMotion ? "video" : "no");
         O("sub-fix-timing", "no");
         O("alang", string.Join(',', S.AudioLanguages.Select(l => Languages.To2(l) is string c2 ? $"{l},{c2}" : l)));
@@ -342,6 +345,8 @@ public sealed partial class PlayerPage : Page
     {
         if (_mpv == null || _item == null || _source == null) return;
         _fileLoaded = true;
+        ApplySubPos();
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_MENU") is { Length: > 0 } devMenu) _ = DevOpenMenuAsync(devMenu);
         _mpv.SetProperty("force-media-title", TitleFor(_item));
         var ct = _itemCts.Token;
         var item = _item;
@@ -671,7 +676,26 @@ public sealed partial class PlayerPage : Page
         if (visible) { FadeOutStoryboard.Stop(); FadeInStoryboard.Begin(); Overlay.IsHitTestVisible = true; }
         else { FadeInStoryboard.Stop(); FadeOutStoryboard.Begin(); Overlay.IsHitTestVisible = false; PreviewBox.Visibility = Visibility.Collapsed; }
         ShowCursor(visible);
+        ApplySubPos();
     }
+
+    /// <summary>
+    /// Dialogue sits above the seek bar while the controls are shown and drops back when they hide. libass only
+    /// moves unpositioned lines, so signs and typesetting stay where the subtitle file puts them.
+    /// </summary>
+    private double EffectiveSubPos()
+    {
+        double raise = 0;
+        if (_controlsVisible && Root.ActualHeight > 0)
+        {
+            // The visible part of the bottom bar (its top padding is only the fade-in gradient).
+            double controls = BottomBar.ActualHeight - BottomBar.Padding.Top;
+            raise = Math.Clamp(controls / Root.ActualHeight * 100, 0, 30);
+        }
+        return Math.Round(Math.Max(0, _userSubPos - raise));
+    }
+
+    private void ApplySubPos() => _mpv?.SetProperty("sub-pos", EffectiveSubPos());
 
     private void StartMediaSession()
     {
@@ -1065,7 +1089,7 @@ public sealed partial class PlayerPage : Page
         _flyoutsOpen++;
         try
         {
-            var dialog = new SubtitleSearchDialog(_item, _source, _streamUrl) { XamlRoot = XamlRoot, RequestedTheme = App.Window.CurrentTheme };
+            var dialog = new SubtitleSearchDialog(_item, _source, _streamUrl) { XamlRoot = XamlRoot };
             await dialog.ShowAsync();
             if (dialog.Result != null)
             {
@@ -1093,6 +1117,27 @@ public sealed partial class PlayerPage : Page
         menu.ShowAt(SpeedButton);
     }
 
+    /// <summary>Developer hook for automated screenshots: opens one of the player menus.</summary>
+    private async Task DevOpenMenuAsync(string which)
+    {
+        await Task.Delay(1500);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                switch (which)
+                {
+                    case "audio": AudioButton_Click(AudioButton, new RoutedEventArgs()); break;
+                    case "subs": SubsButton_Click(SubsButton, new RoutedEventArgs()); break;
+                    case "speed": SpeedButton_Click(SpeedButton, new RoutedEventArgs()); break;
+                    case "suboptions": SubOptionsFlyout.ShowAt(SubOptionsButton); break;
+                    case "volume": VolumeFlyout.ShowAt(VolumeButton); break;
+                }
+            }
+            catch (Exception e) { Log.Warn("Dev menu failed: " + e); }
+        });
+    }
+
     // =================================================================== subtitle options flyout
 
     private bool _subOptionsInit;
@@ -1101,9 +1146,9 @@ public sealed partial class PlayerPage : Page
     {
         if (_mpv == null) return;
         _subOptionsInit = true;
-        SubDelayText.Text = $"Delay: {_mpv.SubDelay:+0.0;-0.0;0.0} s";
+        SubDelayText.Text = FormattableString.Invariant($"Delay: {_mpv.SubDelay:+0.0;-0.0;0.0} s");
         SubScaleSlider.Value = _mpv.GetDouble("sub-scale") ?? 1;
-        SubPosSlider.Value = 100 - (_mpv.GetDouble("sub-pos") ?? 100);
+        SubPosSlider.Value = 100 - _userSubPos;
         var ov = _mpv.GetString("sub-ass-override") ?? "scale";
         AssOverrideBox.SelectedItem = AssOverrideBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == ov) ?? AssOverrideBox.Items[1];
         _subOptionsInit = false;
@@ -1115,11 +1160,16 @@ public sealed partial class PlayerPage : Page
         double d = double.Parse(tag, CultureInfo.InvariantCulture);
         double v = d == 0 ? 0 : Math.Round(_mpv.SubDelay + d, 2);
         _mpv.SetProperty("sub-delay", v);
-        SubDelayText.Text = $"Delay: {v:+0.0;-0.0;0.0} s";
+        SubDelayText.Text = FormattableString.Invariant($"Delay: {v:+0.0;-0.0;0.0} s");
     }
 
     private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue); }
-    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-pos", 100 - Math.Round(e.NewValue)); }
+    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_subOptionsInit) return;
+        _userSubPos = 100 - Math.Round(e.NewValue);
+        ApplySubPos();
+    }
 
     private void AssOverride_Changed(object sender, SelectionChangedEventArgs e)
     {

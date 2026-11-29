@@ -19,9 +19,13 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
     private readonly ComboBox _language = new() { Header = "Language", MinWidth = 220 };
     private readonly Button _search = new() { Content = "Search", VerticalAlignment = VerticalAlignment.Bottom };
     private readonly ProgressBar _progress = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
-    private readonly ListView _results = new() { SelectionMode = ListViewSelectionMode.Single, Height = 380 };
+    private readonly ListView _results = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 4, 0, 4) };
+    private readonly FontIcon _emptyIcon = new() { Glyph = "", FontSize = 40 };
+    private readonly TextBlock _emptyTitle = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly TextBlock _emptyBody = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.75 };
+    private readonly StackPanel _empty = new() { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly InfoBar _info = new() { IsOpen = false, IsClosable = true };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
     public SubtitleAttachResult? Result { get; private set; }
 
@@ -30,6 +34,8 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         _item = item;
         _source = source;
         _streamUrl = streamUrl;
+        // Dialogs live in the popup layer, outside the themed window root: follow the app theme explicitly.
+        RequestedTheme = App.Window.CurrentTheme;
         Title = "Download subtitles";
         PrimaryButtonText = "Download";
         CloseButtonText = "Cancel";
@@ -55,7 +61,26 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         panel.Children.Add(_progress);
         panel.Children.Add(_info);
         panel.Children.Add(_status);
-        panel.Children.Add(_results);
+
+        // Results live in a card, with an empty state instead of a blank box when nothing was found.
+        _emptyIcon.Opacity = 0.45;
+        _emptyIcon.Margin = new Thickness(0, 0, 0, 6);
+        _emptyTitle.Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        _empty.Children.Add(_emptyIcon);
+        _empty.Children.Add(_emptyTitle);
+        _empty.Children.Add(_emptyBody);
+        var area = new Grid();
+        area.Children.Add(_results);
+        area.Children.Add(_empty);
+        panel.Children.Add(new Border
+        {
+            Height = 380,
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            Child = area,
+        });
         Content = panel;
 
         PrimaryButtonClick += OnDownload;
@@ -76,9 +101,10 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         var cts = _cts = new CancellationTokenSource();
         var lang = (_language.SelectedItem as ComboBoxItem)?.Tag as string ?? "eng";
         _results.Items.Clear();
+        _empty.Visibility = Visibility.Collapsed;
         _progress.Visibility = Visibility.Visible;
         _search.IsEnabled = false;
-        _status.Text = "Searching…";
+        SetStatus("Searching…");
         try
         {
             _ctx ??= await App.Subtitles.CreateContextAsync(_item, _source, _streamUrl, cts.Token);
@@ -94,14 +120,39 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
             var all = groups.SelectMany(g => g.Results).OrderByDescending(c => c.Score).ToList();
             for (int i = 0; i < all.Count; i++) _results.Items.Add(BuildRow(all[i], best: i == 0 && all.Count > 1));
             if (all.Count > 0) _results.SelectedIndex = 0;
-            _status.Text = all.Count == 0 ? "No subtitles found." : $"{all.Count} results from {groups.Count(g => g.Results.Count > 0)} provider(s). Best matches first.";
+            SetStatus(all.Count == 0 ? "" : $"{all.Count} results from {groups.Count(g => g.Results.Count > 0)} provider(s). Best matches first.");
+            if (all.Count == 0)
+            {
+                var language = (_language.SelectedItem as ComboBoxItem)?.Content as string ?? lang;
+                ShowEmpty("", $"No {language} subtitles found",
+                    groups.Count == 0 ? "No subtitle providers are enabled. Turn some on in Settings → Subtitle downloads."
+                                      : "Try another language, or enable more providers in Settings → Subtitle downloads.");
+            }
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) { _status.Text = "Search failed: " + e.Message; }
+        catch (Exception e)
+        {
+            SetStatus("");
+            ShowEmpty("", "Search failed", e.Message);
+        }
         finally
         {
             if (!cts.IsCancellationRequested) { _progress.Visibility = Visibility.Collapsed; _search.IsEnabled = true; }
         }
+    }
+
+    private void SetStatus(string text)
+    {
+        _status.Text = text;
+        _status.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowEmpty(string glyph, string title, string body)
+    {
+        _emptyIcon.Glyph = glyph;
+        _emptyTitle.Text = title;
+        _emptyBody.Text = body;
+        _empty.Visibility = Visibility.Visible;
     }
 
     private static ListViewItem BuildRow(SubtitleCandidate c, bool best)
@@ -155,7 +206,7 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         args.Cancel = true;
         IsPrimaryButtonEnabled = false;
         _progress.Visibility = Visibility.Visible;
-        _status.Text = $"Downloading from {c.ProviderName}…";
+        SetStatus($"Downloading from {c.ProviderName}…");
         try
         {
             Result = await App.Subtitles.DownloadAsync(c, _ctx, CancellationToken.None);
@@ -165,7 +216,7 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         }
         catch (Exception e)
         {
-            _status.Text = "Download failed: " + e.Message;
+            SetStatus("Download failed: " + e.Message);
             IsPrimaryButtonEnabled = true;
         }
         finally

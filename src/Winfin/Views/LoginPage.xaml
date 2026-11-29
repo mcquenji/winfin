@@ -55,7 +55,7 @@
                     <HyperlinkButton Content="Use a different server" HorizontalAlignment="Center" Click="ChangeServer_Click" />
                 </StackPanel>
 
-                <ProgressRing x:Name="Busy" IsActive="False" Width="28" Height="28" />
+                <ProgressRing x:Name="Busy" IsActive="False" Width="28" Height="28" Visibility="Collapsed" />
                 <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" />
             </StackPanel>
         </Border>

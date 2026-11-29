@@ -25,6 +25,22 @@
                 <Setter Property="Margin" Value="0,24,0,10" />
             </Style>
 
+            <!-- Watch progress on artwork: a 4 px bar on a dark track, so it reads on bright and dark images alike. -->
+            <Style x:Key="CardProgressTrack" TargetType="Grid">
+                <Setter Property="Height" Value="4" />
+                <Setter Property="VerticalAlignment" Value="Bottom" />
+                <Setter Property="CornerRadius" Value="2" />
+                <Setter Property="Background" Value="#99000000" />
+            </Style>
+            <Style x:Key="CardProgressFill" TargetType="Border">
+                <Setter Property="CornerRadius" Value="2" />
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <SolidColorBrush Color="{ThemeResource SystemAccentColorLight2}" />
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="HorizontalRowListView" TargetType="ListView">
                 <Setter Property="SelectionMode" Value="None" />
                 <Setter Property="IsItemClickEnabled" Value="True" />
@@ -33,7 +49,9 @@
                 <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
                 <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
                 <Setter Property="ScrollViewer.IsHorizontalRailEnabled" Value="True" />
-                <Setter Property="Padding" Value="0,0,0,14" />
+                <!-- Bleed into the page's right margin so rows scroll to the window edge instead of stopping short. -->
+                <Setter Property="Margin" Value="0,0,-36,0" />
+                <Setter Property="Padding" Value="0,0,36,14" />
                 <Setter Property="ItemsPanel">
                     <Setter.Value>
                         <ItemsPanelTemplate>

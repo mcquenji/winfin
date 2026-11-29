@@ -60,7 +60,10 @@ public sealed partial class MainWindow : Window
                 {
                     case "settings": Navigate(typeof(SettingsPage)); break;
                     case { Length: > 0 } p when p.StartsWith("search:"): Navigate(typeof(SearchPage), p[7..]); break;
-                    case { Length: > 0 } p when p.StartsWith("library:"): Navigate(typeof(LibraryPage), new LibraryArgs { ParentId = p[8..], Title = "Library", CollectionType = "tvshows" }); break;
+                    case { Length: > 0 } p when p.StartsWith("library:"):
+                        var lib = Shell != null ? await Shell.FindLibraryAsync(p[8..]) : null;
+                        Navigate(typeof(LibraryPage), lib != null ? LibraryArgs.ForLibrary(lib) : new LibraryArgs { ParentId = p[8..], Title = "Library", CollectionType = "tvshows" });
+                        break;
                 }
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), openId);
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_PLAY") is { Length: > 0 } playId)
@@ -165,9 +168,12 @@ public sealed partial class MainWindow : Window
         bool inPlayer = RootFrame.Content is PlayerPage;
         SearchBox.Visibility = inShell ? Visibility.Visible : Visibility.Collapsed;
         AppTitleBar.IsPaneToggleButtonVisible = inShell;
-        AppTitleBar.IsBackButtonEnabled = inPlayer || (Shell?.ContentFrame.CanGoBack ?? false);
+        // The player overlay has its own back button and title; the sign-in page has nowhere to go back to.
+        AppTitleBar.IsBackButtonVisible = inShell;
+        AppTitleBar.IsBackButtonEnabled = Shell?.ContentFrame.CanGoBack ?? false;
         AppTitleBar.Visibility = inPlayer && IsFullscreen ? Visibility.Collapsed : Visibility.Visible;
         AppTitleBar.Title = inPlayer ? "" : "Winfin";
+        if (!inPlayer) Title = "Winfin";
         AppTitleBar.RequestedTheme = inPlayer ? ElementTheme.Dark : ElementTheme.Default;
         AppTitleBar.Background = inPlayer ? new SolidColorBrush(Microsoft.UI.Colors.Black) : null;
     }
@@ -189,7 +195,8 @@ public sealed partial class MainWindow : Window
         FullscreenChanged?.Invoke();
     }
 
-    public void SetTitleText(string text) => AppTitleBar.Title = text;
+    /// <summary>Sets the window title (taskbar, Alt+Tab). The player shows its own title in the overlay.</summary>
+    public void SetTitleText(string text) => Title = text;
 
     // ------------------------------------------------------------------ notifications
 

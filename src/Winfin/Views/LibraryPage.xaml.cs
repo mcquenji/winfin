@@ -115,7 +115,8 @@ public sealed partial class LibraryPage : Page
         if (!Recursive && sort == "SortName") sort = "IsFolder,SortName";
 
         Busy.IsActive = true;
-        EmptyText.Visibility = Visibility.Collapsed;
+        EmptyState.Visibility = Visibility.Collapsed;
+        bool filtered = filter != null && !_args.IsFavorites || genre != null;
         CountText.Text = "";
         var items = new IncrementalItems(async (start, limit) =>
         {
@@ -137,9 +138,42 @@ public sealed partial class LibraryPage : Page
         }, total =>
         {
             CountText.Text = total == 1 ? "1 item" : $"{total:N0} items";
-            EmptyText.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (total == 0) ShowEmptyState(filtered);
+            EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         });
         Grid.ItemsSource = items;
+    }
+
+    private void ShowEmptyState(bool filtered)
+    {
+        ClearFiltersButton.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
+        if (filtered)
+        {
+            EmptyIcon.Glyph = ""; // filter
+            EmptyTitle.Text = "No matches";
+            EmptyBody.Text = "Nothing in this library matches the selected filters.";
+        }
+        else if (_args.IsFavorites)
+        {
+            EmptyIcon.Glyph = ""; // star
+            EmptyTitle.Text = "No favorites yet";
+            EmptyBody.Text = "Use the heart button on a movie, show or episode to keep it here.";
+        }
+        else
+        {
+            EmptyIcon.Glyph = ShellPage.GlyphFor(_args.CollectionType);
+            EmptyTitle.Text = "Nothing here yet";
+            EmptyBody.Text = "Items appear here once your Jellyfin server has scanned them.";
+        }
+    }
+
+    private void ClearFilters_Click(object sender, RoutedEventArgs e)
+    {
+        _initializing = true;
+        FilterBox.SelectedIndex = 0;
+        GenreBox.SelectedIndex = 0;
+        _initializing = false;
+        Reload();
     }
 
     private void Grid_ItemClick(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);

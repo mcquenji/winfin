@@ -8,7 +8,12 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="Sections" Margin="{StaticResource PageMargin}">
                 <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" />
-                <TextBlock x:Name="EmptyText" Text="No results." Visibility="Collapsed" Margin="0,24,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel x:Name="EmptyText" Visibility="Collapsed" Margin="0,96,0,0" Spacing="8" HorizontalAlignment="Center" MaxWidth="420">
+                    <FontIcon Glyph="&#xE721;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+                    <TextBlock Text="No results" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Check the spelling, or try a shorter or different search." TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
         <ProgressRing x:Name="Busy" IsActive="False" Width="40" Height="40" />

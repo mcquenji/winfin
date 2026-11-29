@@ -30,7 +30,7 @@
             <ToggleButton x:Name="DescendingToggle" VerticalAlignment="Bottom" ToolTipService.ToolTip="Descending" Checked="Filter_Changed" Unchecked="Filter_Changed">
                 <FontIcon Glyph="&#xE8CB;" FontSize="16" />
             </ToggleButton>
-            <ComboBox x:Name="FilterBox" Header="Show" MinWidth="150" SelectionChanged="Filter_Changed">
+            <ComboBox x:Name="FilterBox" Header="Filter" MinWidth="150" SelectionChanged="Filter_Changed">
                 <ComboBoxItem Content="All" Tag="" />
                 <ComboBoxItem Content="Unwatched" Tag="IsUnplayed" />
                 <ComboBoxItem Content="Watched" Tag="IsPlayed" />
@@ -53,7 +53,13 @@
         </GridView>
 
         <ProgressRing x:Name="Busy" Grid.Row="2" IsActive="False" Width="40" Height="40" />
-        <TextBlock x:Name="EmptyText" Grid.Row="2" Text="Nothing here yet." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <StackPanel x:Name="EmptyState" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Spacing="8" Margin="0,0,36,80" MaxWidth="420">
+            <FontIcon x:Name="EmptyIcon" Glyph="&#xE8B2;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+            <TextBlock x:Name="EmptyTitle" Text="Nothing here yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+            <TextBlock x:Name="EmptyBody" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="ClearFiltersButton" Content="Clear filters" HorizontalAlignment="Center" Margin="0,8,0,0" Click="ClearFilters_Click" />
+        </StackPanel>
     </Grid>
 </Page>

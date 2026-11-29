@@ -322,6 +322,7 @@ public sealed partial class SettingsPage : Page
                 var dialog = new ContentDialog
                 {
                     XamlRoot = XamlRoot,
+                    RequestedTheme = App.Window.CurrentTheme,
                     Title = $"Winfin {v.ToString(3)} is available",
                     Content = "Winfin will close, update and restart.",
                     PrimaryButtonText = "Update now",

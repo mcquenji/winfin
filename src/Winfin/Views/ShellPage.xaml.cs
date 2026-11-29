@@ -16,6 +16,15 @@ public sealed partial class ShellPage : Page
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
+        // The built-in settings item is labelled in the OS language; the rest of the app is English.
+        Nav.Loaded += (_, _) => { if (Nav.SettingsItem is NavigationViewItem s) s.Content = "Settings"; };
+    }
+
+    /// <summary>The library nav items, once loaded (used by developer hooks).</summary>
+    public async Task<BaseItemDto?> FindLibraryAsync(string id)
+    {
+        for (int i = 0; i < 50 && _libraryItems.Count == 0; i++) await Task.Delay(100);
+        return _libraryItems.Select(n => n.Tag as BaseItemDto).FirstOrDefault(v => v?.Id == id);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -92,6 +101,7 @@ public sealed partial class ShellPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = App.Window.CurrentTheme,
             Title = App.Settings.Current.UserName,
             Content = $"Signed in to {App.Settings.Current.ServerName} ({App.Settings.Current.ServerUrl})",
             PrimaryButtonText = "Sign out",

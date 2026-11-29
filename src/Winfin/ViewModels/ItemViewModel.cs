@@ -64,6 +64,9 @@ public sealed partial class ItemViewModel : ObservableObject
     public bool IsFavorite => Item.UserData?.IsFavorite == true;
     public double Progress => Item.UserData?.PlayedPercentage ?? 0;
     public Visibility ProgressVisibility => Progress > 0 && Progress < 100 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Star widths for the watched / remaining parts of the card progress bar.</summary>
+    public GridLength ProgressDone => new(Math.Clamp(Progress, 0, 100), GridUnitType.Star);
+    public GridLength ProgressLeft => new(100 - Math.Clamp(Progress, 0, 100), GridUnitType.Star);
     public Visibility PlayedVisibility => IsPlayed && !(Item.IsSeries || Item.IsSeason) ? Visibility.Visible : Visibility.Collapsed;
     public string UnplayedBadge => (Item.IsSeries || Item.IsSeason) && Item.UserData?.UnplayedItemCount is int u && u > 0 ? (u > 99 ? "99+" : u.ToString()) : "";
     public Visibility UnplayedVisibility => UnplayedBadge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -98,6 +101,8 @@ public sealed partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IsFavorite));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(ProgressVisibility));
+        OnPropertyChanged(nameof(ProgressDone));
+        OnPropertyChanged(nameof(ProgressLeft));
         OnPropertyChanged(nameof(PlayedVisibility));
         OnPropertyChanged(nameof(UnplayedBadge));
         OnPropertyChanged(nameof(UnplayedVisibility));

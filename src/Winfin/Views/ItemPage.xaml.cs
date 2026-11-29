@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Winfin.Jellyfin;
@@ -24,13 +27,22 @@ public sealed partial class ItemPage : Page
         Navigator.AttachContextMenu(EpisodesList);
         Navigator.AttachContextMenu(ChildrenList);
         Navigator.AttachContextMenu(SimilarList);
+        Unloaded += (_, _) => { _backdropSurface?.Dispose(); _backdropSurface = null; _backdropUri = null; };
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         if (e.Parameter is not string id) return;
         await LoadAsync(id, e.NavigationMode == NavigationMode.Back);
+        // Developer hook for automated screenshots: open the subtitle search dialog once.
+        if (!_devSubsShown && Environment.GetEnvironmentVariable("WINFIN_DEV_SUBS") == "1" && _item?.IsPlayable == true)
+        {
+            _devSubsShown = true;
+            Subtitles_Click(this, new RoutedEventArgs());
+        }
     }
+
+    private static bool _devSubsShown;
 
     private async Task LoadAsync(string id, bool refresh)
     {
@@ -51,13 +63,7 @@ public sealed partial class ItemPage : Page
 
     private void Render(BaseItemDto item)
     {
-        var backdrop = App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920);
-        if (backdrop != null && (Backdrop.Source as BitmapImage)?.UriSource?.ToString() != backdrop)
-        {
-            var bmp = new BitmapImage(new Uri(backdrop)) { DecodePixelWidth = 1920 };
-            bmp.ImageOpened += (_, _) => FadeIn(Backdrop);
-            Backdrop.Source = bmp;
-        }
+        SetBackdrop(App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
 
         var logo = App.Client.LogoImage(item, 800);
         Logo.Visibility = logo != null ? Visibility.Visible : Visibility.Collapsed;
@@ -127,14 +133,77 @@ public sealed partial class ItemPage : Page
 
     private static string FormatTime(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
 
-    private static void FadeIn(UIElement e)
+    // ------------------------------------------------------------------ hero backdrop
+
+    private SpriteVisual? _backdropVisual;
+    private string? _backdropUri;
+    private LoadedImageSurface? _backdropSurface;
+
+    /// <summary>
+    /// Shows the backdrop through a radial alpha mask anchored at the top right, so it fades out towards the
+    /// title (bottom left) and into the page below. Text stays on the theme's own colors, which keeps it
+    /// readable in light and dark mode. The image also scrolls a little slower than the page (parallax).
+    /// </summary>
+    private void SetBackdrop(string? uri)
     {
-        var anim = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(350) };
-        Storyboard.SetTarget(anim, e);
-        Storyboard.SetTargetProperty(anim, "Opacity");
-        var sb = new Storyboard();
-        sb.Children.Add(anim);
-        sb.Begin();
+        if (uri == _backdropUri) return;
+        _backdropUri = uri;
+        var compositor = ElementCompositionPreview.GetElementVisual(BackdropHost).Compositor;
+        if (_backdropVisual == null)
+        {
+            _backdropVisual = compositor.CreateSpriteVisual();
+            _backdropVisual.Size = new Vector2((float)BackdropHost.ActualWidth, (float)BackdropHost.ActualHeight);
+            ElementCompositionPreview.SetElementChildVisual(BackdropHost, _backdropVisual);
+
+            var scroll = ElementCompositionPreview.GetScrollViewerManipulationPropertySet(Scroller);
+            var parallax = compositor.CreateExpressionAnimation("Vector3(0, -scroll.Translation.Y * 0.35, 0)");
+            parallax.SetReferenceParameter("scroll", scroll);
+            _backdropVisual.StartAnimation("Offset", parallax);
+        }
+        _backdropVisual.Opacity = 0;
+        if (uri == null) { _backdropVisual.Brush = null; _backdropSurface?.Dispose(); _backdropSurface = null; return; }
+
+        _backdropSurface?.Dispose();
+        var surface = _backdropSurface = LoadedImageSurface.StartLoadFromUri(new Uri(uri));
+        var image = compositor.CreateSurfaceBrush(surface);
+        image.Stretch = CompositionStretch.UniformToFill;
+        image.HorizontalAlignmentRatio = 0.5f;
+        image.VerticalAlignmentRatio = 0.3f;
+
+        var mask = compositor.CreateRadialGradientBrush();
+        mask.MappingMode = CompositionMappingMode.Relative;
+        // Fully transparent before it reaches the left and bottom edges, so no seam shows against the Mica.
+        mask.EllipseCenter = new Vector2(0.75f, 0f);
+        mask.EllipseRadius = new Vector2(0.8f, 1f);
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0f, Microsoft.UI.Colors.White));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.4f, Windows.UI.Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.7f, Windows.UI.Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.95f, Microsoft.UI.Colors.Transparent));
+
+        var masked = compositor.CreateMaskBrush();
+        masked.Source = image;
+        masked.Mask = mask;
+        _backdropVisual.Brush = masked;
+
+        surface.LoadCompleted += (s, e) =>
+        {
+            if (e.Status != LoadedImageSourceLoadStatus.Success || _backdropUri != uri || _backdropVisual == null) return;
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(1f, 1f);
+            fade.Duration = TimeSpan.FromMilliseconds(400);
+            _backdropVisual.StartAnimation("Opacity", fade);
+        };
+    }
+
+    private void BackdropHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_backdropVisual != null) _backdropVisual.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+    }
+
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // A tall, immersive hero on big windows, but the overview and episodes still start above the fold.
+        Hero.MinHeight = Math.Clamp(e.NewSize.Height * 0.58, 380, 620);
     }
 
     private async Task LoadRelatedAsync(BaseItemDto item, bool refresh)

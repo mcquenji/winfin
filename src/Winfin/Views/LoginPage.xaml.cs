@@ -28,6 +28,7 @@ public sealed partial class LoginPage : Page
     private void SetBusy(bool busy)
     {
         Busy.IsActive = busy;
+        Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         ConnectButton.IsEnabled = SignInButton.IsEnabled = QuickConnectButton.IsEnabled = !busy;
     }
 
