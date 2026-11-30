@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.19](https://github.com/mcquenji/winfin/compare/v0.1.18...v0.1.19) (2026-11-30)
+
+
+### Bug Fixes
+
+* **player:** no white line above the video in full screen in light mode ([ce6ce05](https://github.com/mcquenji/winfin/commit/ce6ce05b4b2f2b72b0aa6f81c40565b6d95086fc))
+
 ## [0.1.18](https://github.com/mcquenji/winfin/compare/v0.1.17...v0.1.18) (2026-11-30)
 
 
