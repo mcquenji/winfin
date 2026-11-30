@@ -1078,10 +1078,19 @@ public sealed partial class PlayerPage : Page
         long? ending = dur > 0 ? EndingStartTicks(dur) : null;
         bool upNext = _next != null && S.AutoPlayNextEpisode && !_upNextDismissed && dur > 0;
 
-        // In the ending, with a next episode queued, the up-next card is the skip: it counts down to that episode.
-        var seg = upNext && ending is long endingStart && ticks >= endingStart
-            ? null
-            : _segments.FirstOrDefault(s => ticks >= s.StartTicks && ticks < s.EndTicks - TicksPerSecond);
+        // Credits that end the episode follow the credits setting like any other segment, and skipping them goes on
+        // to the next episode. With credits set to Off, the up-next card counts down from their start instead. After
+        // "Don't skip", it waits for the last seconds.
+        var endingCredits = ending is long endingStart ? _segments.FirstOrDefault(s => s.Type == "Outro" && s.StartTicks == endingStart) : null;
+        bool creditsByCard = endingCredits == null || ModeFor("Outro") == SkipMode.Off;
+        bool creditsWatched = endingCredits != null && _autoSkipped.Contains(SegmentKey(endingCredits));
+        double? upNextAt = !upNext ? null
+            : ending is long e && creditsByCard && !creditsWatched ? e / (double)TicksPerSecond
+            : dur - Math.Max(S.NextEpisodeCountdownSeconds, 1);
+        bool upNextShown = upNextAt is double at && pos >= at;
+
+        // While the up-next card shows, it's the only countdown on screen.
+        var seg = upNextShown ? null : _segments.FirstOrDefault(s => ticks >= s.StartTicks && ticks < s.EndTicks - TicksPerSecond);
         string? key = seg != null ? SegmentKey(seg) : null;
         if (key != _countdownKey) _countdownKey = null; // left the segment the countdown was for
 
@@ -1125,8 +1134,7 @@ public sealed partial class PlayerPage : Page
         // Up next card: from the start of the ending (credits / preview), or in the final seconds.
         if (upNext)
         {
-            double trigger = ending is long e ? e / (double)TicksPerSecond : dur - Math.Max(S.NextEpisodeCountdownSeconds, 1);
-            if (pos >= trigger)
+            if (upNextShown)
             {
                 if (UpNextCard.Visibility != Visibility.Visible)
                 {
@@ -1146,8 +1154,15 @@ public sealed partial class PlayerPage : Page
     {
         _autoSkipped.Add(SegmentKey(seg));
         _countdownKey = null;
-        SeekTo(seg.EndTicks / (double)TicksPerSecond);
         if (automatic) Toast(SkippedLabel(seg.Type));
+        // Credits that end the episode (only a preview after them), with the next one queued: on to that episode.
+        if (seg.Type == "Outro" && _next != null && S.AutoPlayNextEpisode && _mpv is { Duration: > 0 } mpv && EndingStartTicks(mpv.Duration) == seg.StartTicks)
+        {
+            _upNextDismissed = true;
+            _ = PlayNeighbourAsync(_next);
+            return;
+        }
+        SeekTo(seg.EndTicks / (double)TicksPerSecond);
     }
 
     private void Skip_Click(object sender, RoutedEventArgs e)

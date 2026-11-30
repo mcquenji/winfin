@@ -308,7 +308,7 @@
                             <ComboBoxItem Content="After a countdown" Tag="Delayed" />
                         </ComboBox>
                     </tk:SettingsCard>
-                    <tk:SettingsCard Header="Skip credits automatically" Description="When the credits end the episode and there's a next one, the up-next card takes over instead.">
+                    <tk:SettingsCard Header="Skip credits automatically" Description="When the credits end the episode, skipping them starts the next one. With Off, the up-next card counts down from the start of the credits.">
                         <ComboBox x:Name="SkipCreditsBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip credits automatically">
                             <ComboBoxItem Content="Off" Tag="Off" />
                             <ComboBoxItem Content="Right away" Tag="On" />
