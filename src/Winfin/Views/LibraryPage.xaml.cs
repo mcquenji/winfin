@@ -72,8 +72,11 @@ public sealed partial class LibraryPage : Page
         double avail = gridWidth - Grid.Padding.Right;
         if (avail <= 0) return;
         const double min = 156, max = 196, gap = 14;
-        int cols = Math.Max(1, (int)((avail + gap) / (min + gap)));
-        double w = Math.Clamp(Math.Floor((avail + gap) / cols - gap), min, max);
+        // Every cell is card + gap (the container's right margin), and the vertical scrollbar takes a strip on
+        // the right, so whole cells must fit in what's left.
+        avail -= 16;
+        int cols = Math.Max(1, (int)(avail / (min + gap)));
+        double w = Math.Clamp(Math.Floor(avail / cols) - gap - 1, min, max);
         if (Math.Abs(w - _cardWidth) < 0.5) return;
         _cardWidth = w;
         // The wrap grid sizes every cell from its first item, so give it the new cell size explicitly
