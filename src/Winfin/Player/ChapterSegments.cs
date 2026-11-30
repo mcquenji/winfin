@@ -84,9 +84,14 @@ public static partial class ChapterSegments
             intro ??= parts
                 .Where(p => p.Start < Math.Min(duration * 0.4, 600) && p != outro && p != recap && LooksLikeSong(p, 70, 115))
                 .OrderBy(Closeness).FirstOrDefault();
-            outro ??= parts
-                .Where(p => p.End >= duration * 0.6 && p != intro && p != preview && LooksLikeSong(p, 70, 135))
-                .OrderByDescending(p => p.Start).FirstOrDefault();
+            // The credits: the chapter with the least dialogue, then not a final chapter that follows another
+            // candidate (that's a scene after the credits), then the latest one.
+            var outroCandidates = parts
+                .Where(p => p.End >= duration * 0.6 && p != intro && p != preview && LooksLikeSong(p, 70, 135)).ToList();
+            bool AfterCredits(Part p) => p == parts[^1] && parts.Count >= 2 && outroCandidates.Contains(parts[^2]);
+            int Talk(Part p) => dialogueLines == null ? 0 : Math.Max(0, dialogueLines(p.Start, p.End) - 1); // 1 stray line at a boundary is fine
+            outro ??= outroCandidates
+                .OrderBy(Talk).ThenBy(p => AfterCredits(p) ? 1 : 0).ThenByDescending(p => p.Start).FirstOrDefault();
             if (preview == null && outro != null)
             {
                 var last = parts[^1];

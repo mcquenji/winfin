@@ -403,6 +403,8 @@ public sealed partial class PlayerPage : Page
             var opts = new List<string>();
             if (start > 0) opts.Add("start=" + (start / (double)TicksPerSecond).ToString("0.###", CultureInfo.InvariantCulture));
             _mpv!.SetPropertySync("force-media-title", TitleFor(item));
+            // keep-open pauses at the end of a file, and pause carries over to the next one: a new item always plays.
+            _mpv.SetPropertySync("pause", "no");
             Log.Info($"Playing {item.Name} ({item.Id}) direct from {_source.Container}, start {start / TicksPerSecond}s");
             _mpv.Command("loadfile", _streamUrl, "replace", "-1", string.Join(',', opts));
             _stopped = false;
