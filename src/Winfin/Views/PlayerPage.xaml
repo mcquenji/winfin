@@ -185,7 +185,7 @@
                                 <Flyout x:Name="VolumeFlyout" Placement="Top">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <ToggleButton x:Name="MuteToggle" Click="Mute_Click" AutomationProperties.Name="Mute" ToolTipService.ToolTip="Mute (M)">
-                                            <FontIcon Glyph="&#xE74F;" FontSize="16" />
+                                            <FontIcon x:Name="MuteIcon" Glyph="&#xE767;" FontSize="16" />
                                         </ToggleButton>
                                         <Slider x:Name="VolumeSlider" Width="180" Minimum="0" Maximum="150" StepFrequency="1" ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
                                     </StackPanel>

@@ -39,9 +39,35 @@ public sealed partial class MainWindow : Window
             accel.Invoked += (_, a) => { if (RootFrame.Content is ShellPage) { FocusSearch(selectAll: true); a.Handled = true; } };
             Root.KeyboardAccelerators.Add(accel);
         }
+        // Back: Alt+Left and the keyboard's Back key, like other Windows apps (the player handles its own keys).
+        foreach (var (key, mods) in new[] { (Windows.System.VirtualKey.Left, Windows.System.VirtualKeyModifiers.Menu), (Windows.System.VirtualKey.GoBack, Windows.System.VirtualKeyModifiers.None) })
+        {
+            var accel = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = mods };
+            accel.Invoked += (_, a) => { if (RootFrame.Content is ShellPage) a.Handled = GoBack(); };
+            Root.KeyboardAccelerators.Add(accel);
+        }
         Root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+        // The mouse's back button.
+        Root.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            if (RootFrame.Content is ShellPage && e.GetCurrentPoint(Root).Properties.IsXButton1Pressed) e.Handled = GoBack();
+        }), true);
 
+        // The title bar control itself should never hold keyboard focus (its buttons still can): when the focused
+        // control disappears, focus would land on it, out of reach of the page's shortcuts.
+        AppTitleBar.IsTabStop = false;
+    }
 
+    /// <summary>Bumped when the server has the latest position / watched state after playback (see PlaybackReported).</summary>
+    public int PlaybackVersion { get; private set; }
+
+    /// <summary>Raised on the UI thread after a stopped-playback report reached the server, so pages refresh progress.</summary>
+    public event Action? PlaybackReported;
+
+    public void NotifyPlaybackReported()
+    {
+        PlaybackVersion++;
+        PlaybackReported?.Invoke();
     }
 
     /// <summary>Puts the window at the bottom of the z-order without activating it (background test runs).</summary>
@@ -113,8 +139,7 @@ public sealed partial class MainWindow : Window
             catch (Jellyfin.JellyfinException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
             {
                 App.Client.SignOutLocal();
-                RootFrame.Navigate(typeof(LoginPage));
-                RootFrame.BackStack.Clear();
+                SignedOut();
                 ShowMessage("Signed out", "Your session expired. Please sign in again.", InfoBarSeverity.Warning);
             }
             catch (Exception e)
@@ -160,6 +185,9 @@ public sealed partial class MainWindow : Window
 
     public void SignedOut()
     {
+        // The shell is cached (with its libraries, home page and history): drop it, so the next sign-in, maybe as
+        // someone else or on another server, starts from a fresh shell instead of the previous account's content.
+        if (Shell is ShellPage shell) shell.NavigationCacheMode = NavigationCacheMode.Disabled;
         RootFrame.Navigate(typeof(LoginPage));
         RootFrame.BackStack.Clear();
     }

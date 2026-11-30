@@ -31,8 +31,29 @@ public sealed partial class ItemPage : Page
         Navigator.AttachContextMenu(SimilarList);
         CastSection.Children.Insert(0, Shelf.Header("Cast & crew", CastList));
         SimilarSection.Children.Insert(0, Shelf.Header("More like this", SimilarList));
-        Unloaded += (_, _) => { _backdropSurface?.Dispose(); _backdropSurface = null; _backdropUri = null; };
+        Unloaded += (_, _) =>
+        {
+            _backdropSurface?.Dispose();
+            _backdropSurface = null;
+            _backdropUri = null;
+            App.Window.PlaybackReported -= OnPlaybackReported;
+        };
+        // The player covers the shell without navigating it (this page only sees Unloaded/Loaded): bring the
+        // backdrop back, and refresh the resume point / watched state once the server has the new position.
+        Loaded += (_, _) =>
+        {
+            App.Window.PlaybackReported += OnPlaybackReported;
+            if (_item == null) return;
+            if (_seenPlayback != App.Window.PlaybackVersion) OnPlaybackReported();
+            else if (_backdropUri == null) RenderBackdrop(_item);
+        };
+    }
 
+    private int _seenPlayback;
+
+    private void OnPlaybackReported()
+    {
+        if (_id != null && _item != null) _ = LoadAsync(_id, true);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -54,6 +75,7 @@ public sealed partial class ItemPage : Page
     private async Task LoadAsync(string id, bool refresh)
     {
         _id = id;
+        _seenPlayback = App.Window.PlaybackVersion;
         Busy.IsActive = _item == null;
         ErrorState.Visibility = Visibility.Collapsed;
         try
@@ -101,7 +123,7 @@ public sealed partial class ItemPage : Page
         if (!App.Window.GoBack()) App.Window.Navigate(typeof(HomePage));
     }
 
-    private void Render(BaseItemDto item)
+    private void RenderBackdrop(BaseItemDto item)
     {
         // Episodes lead with their own still; everything else with the backdrop.
         // Artwork is decoration: a composition failure must never take the rest of the page with it.
@@ -112,6 +134,11 @@ public sealed partial class ItemPage : Page
                 : App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
         }
         catch (Exception ex) { Log.Warn("Backdrop failed: " + ex.Message); }
+    }
+
+    private void Render(BaseItemDto item)
+    {
+        RenderBackdrop(item);
 
         // The logo replaces the title only once it has actually loaded (see Logo_ImageOpened); the title stays
         // visible if there is no logo or it fails. Episodes skip the series logo: the episode title comes first.

@@ -52,7 +52,7 @@ public sealed partial class ShellPage : Page
                 {
                     Content = v.Name,
                     Tag = v,
-                    Icon = new FontIcon { Glyph = GlyphFor(v.CollectionType) },
+                    Icon = new FontIcon { Glyph = GlyphFor(v.CollectionType, v.Name) },
                 };
                 _libraryItems.Add(item);
                 Nav.MenuItems.Insert(insertAt++, item);
@@ -64,19 +64,29 @@ public sealed partial class ShellPage : Page
         }
     }
 
-    public static string GlyphFor(string? collectionType) => collectionType switch
+    /// <summary>
+    /// Icon for a library. Jellyfin has no anime library type (anime libraries are "shows" or "movies"), so a library
+    /// named like one gets its own icon instead of looking identical to the TV library next to it.
+    /// </summary>
+    public static string GlyphFor(string? collectionType, string? name = null)
     {
-        "movies" => "",
-        "tvshows" => "",
-        "music" => "",
-        "boxsets" => "",
-        "homevideos" => "",
-        "photos" => "",
-        "musicvideos" => "",
-        "livetv" => "",
-        "playlists" => "",
-        _ => "",
-    };
+        if (name != null && System.Text.RegularExpressions.Regex.IsMatch(name, @"anime|アニメ|動畫|动画|애니", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            return ""; // palette
+        return collectionType switch
+        {
+            "movies" => "",      // film strip
+            "tvshows" => "",     // TV
+            "music" => "",       // note
+            "musicvideos" => "", // video camera
+            "homevideos" => "",  // camera
+            "boxsets" => "",     // library shelf
+            "photos" => "",      // picture
+            "books" => "",       // book
+            "livetv" => "",      // broadcast
+            "playlists" => "",   // music list
+            _ => "",             // folder
+        };
+    }
 
     private async void Nav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {

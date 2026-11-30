@@ -31,6 +31,9 @@ public sealed partial class SearchPage : Page
     private readonly Dictionary<Group, StackPanel> _slots = new();
     private readonly Dictionary<Group, int> _bestScore = new();
     private readonly Dictionary<Group, int> _counts = new();
+    /// <summary>Groups whose last request failed; they show an inline "Try again".</summary>
+    private readonly HashSet<Group> _failed = new();
+    private int _pending;
 
     private void UpdateSummary()
     {
@@ -63,6 +66,7 @@ public sealed partial class SearchPage : Page
         _slots.Clear();
         _bestScore.Clear();
         _counts.Clear();
+        _failed.Clear();
         EmptyText.Visibility = Visibility.Collapsed;
         AllFailed.Visibility = Visibility.Collapsed;
         Busy.IsActive = true;
@@ -73,16 +77,16 @@ public sealed partial class SearchPage : Page
             Sections.Children.Add(slot);
         }
 
-        int total = 0, failed = 0, pending = Groups.Length;
+        int total = 0;
+        _pending = Groups.Length;
         async Task Run(Group g)
         {
             var result = await LoadGroupAsync(g, query, cts.Token);
             if (cts.IsCancellationRequested) return;
-            pending--;
-            if (result is null) failed++;
-            else total += result.Value;
+            _pending--;
+            if (result is int count) total += count;
             if (Sections.Children.Count > 0 && _slots.Values.Any(s => s.Children.Count > 0)) Busy.IsActive = false;
-            SummaryText.Text = pending > 0
+            SummaryText.Text = _pending > 0
                 ? (total > 0 ? $"{total} results so far, still searching…" : "Searching…")
                 : "";
         }
@@ -90,7 +94,7 @@ public sealed partial class SearchPage : Page
         if (cts.IsCancellationRequested) return;
         Busy.IsActive = false;
 
-        if (failed == Groups.Length)
+        if (_failed.Count == Groups.Length)
         {
             // Nothing came back at all: one recovery state rather than five identical errors.
             Sections.Children.Clear();
@@ -100,12 +104,22 @@ public sealed partial class SearchPage : Page
         else
         {
             // Groups keep their fixed slots (Movies, Shows, Episodes, ...): nothing moves once someone starts scanning.
-            UpdateSummary();
-            EmptyTitle.Text = "No matches";
-            EmptyText.Visibility = _counts.Values.Sum() == 0 && failed == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateResultState();
             Announce(EmptyText.Visibility == Visibility.Visible ? $"No matches for {query}" : SummaryText.Text);
         }
         App.DevReady("search");
+    }
+
+    /// <summary>
+    /// Count and empty state for what is on screen now. Also runs after a single group's "Try again", so a retry
+    /// that comes back empty everywhere says "No matches" instead of leaving a blank page.
+    /// </summary>
+    private void UpdateResultState()
+    {
+        UpdateSummary();
+        EmptyTitle.Text = "No matches";
+        bool empty = _pending == 0 && _failed.Count == 0 && _counts.Values.Sum() == 0;
+        EmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Loads one group into its slot. Returns its result count, or null when it failed.</summary>
@@ -117,6 +131,7 @@ public sealed partial class SearchPage : Page
             var res = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery { SearchTerm = query, IncludeItemTypes = g.Types, Limit = FirstPage }, ct);
             if (ct.IsCancellationRequested) return 0;
             slot.Children.Clear();
+            _failed.Remove(g);
             var items = Rank(res.Items, query);
             int count = Math.Max(res.TotalRecordCount, items.Count);
             _counts[g] = count;
@@ -131,7 +146,10 @@ public sealed partial class SearchPage : Page
         catch (Exception ex)
         {
             Log.Warn($"Search group {g.Title} failed: {ex.Message}");
+            if (ct.IsCancellationRequested) return 0;
             slot.Children.Clear();
+            _failed.Add(g);
+            _counts.Remove(g);
             var bar = new InfoBar
             {
                 Title = $"Couldn't search {g.Title.ToLowerInvariant()}",
@@ -144,8 +162,12 @@ public sealed partial class SearchPage : Page
             var retry = new Button { Content = "Try again" };
             retry.Click += async (_, _) =>
             {
+                // A newer search owns the page now: its slots must not receive this query's results.
+                if (query != _query || !_slots.TryGetValue(g, out var current) || current != slot) return;
                 retry.IsEnabled = false;
-                if (await LoadGroupAsync(g, query, _cts?.Token ?? default) is int) UpdateSummary();
+                var token = _cts?.Token ?? default;
+                await LoadGroupAsync(g, query, token);
+                if (!token.IsCancellationRequested && query == _query) UpdateResultState();
             };
             bar.ActionButton = retry;
             slot.Children.Add(bar);

@@ -124,8 +124,9 @@ public sealed partial class PlayerPage : Page
     {
         InitializeComponent();
         _timer.Tick += Timer_Tick;
-        // Keys are handled on the page (a focusable control); a Grid can never hold keyboard focus.
-        AddHandler(KeyDownEvent, new KeyEventHandler(Root_KeyDown), true);
+        // Keys are handled at the window's root while the player is open (see OnNavigatedTo), so shortcuts work
+        // wherever keyboard focus sits in the window, not only while the page itself holds it.
+        _keyHandler = new KeyEventHandler(Root_KeyDown);
         // Any click inside the player (video, controls) brings keyboard focus back to the player.
         Root.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => FocusPlayer()), true);
         Loaded += (_, _) => FocusPlayer();
@@ -149,7 +150,11 @@ public sealed partial class PlayerPage : Page
         Popups.Themed(VolumeFlyout);
         Popups.Themed(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
-        VolumeFlyout.Opening += (_, _) => _volumeFromKeyboard = VolumeButton.FocusState == FocusState.Keyboard;
+        VolumeFlyout.Opening += (_, _) =>
+        {
+            _volumeFromKeyboard = VolumeButton.FocusState == FocusState.Keyboard;
+            SyncVolumeFlyout();
+        };
         VolumeFlyout.Closed += (_, _) =>
         {
             _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
@@ -170,6 +175,9 @@ public sealed partial class PlayerPage : Page
         if (e.Parameter is not PlayRequest req) return;
         App.Window.FullscreenChanged += OnFullscreenChanged;
         App.Window.Closed += Window_Closed;
+        App.Window.Activated += Window_Activated;
+        _keyRoot = App.Window.Content as UIElement;
+        _keyRoot?.AddHandler(KeyDownEvent, _keyHandler, true);
         if (S.StartFullscreen && !App.DevBackground) App.Window.SetFullscreen(true);
         OnFullscreenChanged();
 
@@ -211,6 +219,9 @@ public sealed partial class PlayerPage : Page
     {
         App.Window.FullscreenChanged -= OnFullscreenChanged;
         App.Window.Closed -= Window_Closed;
+        App.Window.Activated -= Window_Activated;
+        _keyRoot?.RemoveHandler(KeyDownEvent, _keyHandler);
+        _keyRoot = null;
         _timer.Stop();
         ShowCursor(true);
         _ = ReportStoppedAsync();
@@ -224,9 +235,20 @@ public sealed partial class PlayerPage : Page
         Teardown();
     }
 
+    /// <summary>
+    /// Coming back to the window (Alt+Tab, a click, or the switch to/from full screen) gives keyboard focus back to
+    /// the player, unless one of its own controls already has it.
+    /// </summary>
+    private void Window_Activated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != WindowActivationState.Deactivated)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => EnsurePlayerFocus());
+    }
+
     private void Teardown()
     {
         _itemCts.Cancel();
+        KeepAwake(false);
         if (_mpv != null)
         {
             S.Volume = _mpv.Volume;
@@ -510,6 +532,9 @@ public sealed partial class PlayerPage : Page
             }
             if (result == null || ct.IsCancellationRequested || _item != item) return;
             Log.Info($"Auto subtitle download: added {result.Language} from {result.Title}");
+            // Only on this PC (not saved to Jellyfin): auto-download won't run for this item again this session, so
+            // remember the file for the next time it plays.
+            if (!result.UploadedToJellyfin) App.Subtitles.RememberLocal(item.Id, result);
             AddSubtitle(result, select: !_userChangedSubs);
             Toast($"Downloaded {Languages.DisplayName(result.Language)} subtitles ({result.Title})"
                   + (result.UploadedToJellyfin ? " and saved them to Jellyfin" : result.UploadError != null ? ". " + result.UploadError : ""));
@@ -544,7 +569,7 @@ public sealed partial class PlayerPage : Page
         {
             var cues = DialogueCueTimes();
             Func<double, double, int>? lines = cues == null ? null : (a, b) => cues.Count(t => t >= a && t < b);
-            var detected = ChapterSegments.Detect(_chapters, _mpv.Duration, lines);
+            var detected = ChapterSegments.Detect(_chapters, _mpv.GetDouble("duration") ?? _mpv.Duration, lines);
             foreach (var d in detected.Where(d => _serverSegments.All(s => s.Type != d.Type)))
                 segments.Add(d);
             if (detected.Count > 0 && _segments.Count(s => s.Id?.StartsWith("chapter-") == true) != detected.Count)
@@ -681,7 +706,11 @@ public sealed partial class PlayerPage : Page
         var info = ProgressInfo();
         if (_mpv is { } mpv && (mpv.EofReached || (mpv.Duration > 0 && mpv.TimePos >= mpv.Duration - 1)))
             info.PositionTicks = (long)(mpv.Duration * TicksPerSecond);
-        try { await App.Client.ReportPlaybackStoppedAsync(info); } catch (Exception e) { Log.Warn("Report stop failed: " + e.Message); }
+        // Not resuming on the UI thread: closing the window waits for this report on that thread.
+        try { await App.Client.ReportPlaybackStoppedAsync(info).ConfigureAwait(false); }
+        catch (Exception e) { Log.Warn("Report stop failed: " + e.Message); }
+        // The server now has the new position / watched state: pages behind the player refresh theirs.
+        App.Window.DispatcherQueue.TryEnqueue(App.Window.NotifyPlaybackReported);
     }
 
     // =================================================================== UI tick
@@ -734,7 +763,11 @@ public sealed partial class PlayerPage : Page
         }
 
         if (pos > 1) _lastKnownPos = pos;
+        if (dur > 0 && Math.Abs(dur - _drawnDuration) > 0.5) DrawChapters(); // the duration arrived after the chapters
         UpdateSegments(pos, dur);
+
+        // Keep the screen on (no screen saver, no display sleep) while a video is actually playing.
+        KeepAwake(_fileLoaded && !_stopped && !mpv.Paused && !mpv.IdleActive);
 
         if (_fileLoaded && !_stopped)
         {
@@ -801,14 +834,81 @@ public sealed partial class PlayerPage : Page
         catch (Exception e) { Log.Warn("Windows media controls unavailable: " + e.Message); }
     }
 
-    private bool _focusLogged;
+    private bool _focusLogged, _islandFocusLogged;
+    private readonly KeyEventHandler _keyHandler;
+    private UIElement? _keyRoot;
 
     /// <summary>Gives the player keyboard focus so shortcuts work (unless a text box inside a dialog has it).</summary>
     private void FocusPlayer()
     {
         if (_flyoutsOpen > 0) return;
+        EnsureWindowKeyboardFocus();
         bool ok = Focus(FocusState.Programmatic);
         if (!_focusLogged) { _focusLogged = true; Log.Info($"Player keyboard focus: {(ok ? "ok" : "failed")}"); }
+    }
+
+    /// <summary>Focuses the player unless keyboard focus is already on it or one of its controls.</summary>
+    private void EnsurePlayerFocus()
+    {
+        if (_mpv == null || XamlRoot == null || _flyoutsOpen > 0) return;
+        EnsureWindowKeyboardFocus();
+        for (var d = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, this)) return;
+        FocusPlayer();
+    }
+
+    /// <summary>
+    /// XAML can report the player as focused while Windows delivers keystrokes to another part of the window (this
+    /// happens around the switch to full screen, when the title bar that held focus disappears). Take the window's
+    /// keyboard focus back for the content, but only while this window is the active one.
+    /// </summary>
+    private void EnsureWindowKeyboardFocus()
+    {
+        try
+        {
+            if (XamlRoot?.ContentIsland is not { } island) return;
+            if (GetForegroundWindow() != WinRT.Interop.WindowNative.GetWindowHandle(App.Window)) return;
+            var focus = InputFocusController.GetForIsland(island);
+            if (focus.HasFocus) return;
+            bool ok = focus.TrySetFocus();
+            if (!_islandFocusLogged) { _islandFocusLogged = true; Log.Info($"Player: window keyboard focus was elsewhere, restored: {ok}"); }
+        }
+        catch (Exception e) { Log.Warn("Restoring keyboard focus failed: " + e.Message); }
+    }
+
+    private bool _keepingAwake;
+
+    /// <summary>Stops the screen saver and display sleep while on (what mpv's own window does while playing).</summary>
+    private void KeepAwake(bool on)
+    {
+        if (on == _keepingAwake) return;
+        _keepingAwake = on;
+        // ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED, or ES_CONTINUOUS alone to clear it again.
+        // Applies to the calling thread, so always called on the UI thread.
+        SetThreadExecutionState(on ? 0x80000003u : 0x80000000u);
+    }
+
+    private bool _syncingVolume;
+
+    /// <summary>The volume flyout opens on the current volume and mute state.</summary>
+    private void SyncVolumeFlyout()
+    {
+        if (_mpv == null) return;
+        _syncingVolume = true;
+        VolumeSlider.Value = Math.Round(_mpv.GetDouble("volume") ?? _mpv.Volume);
+        MuteToggle.IsChecked = _mpv.GetString("mute") == "yes";
+        _syncingVolume = false;
+        UpdateMuteToggle();
+    }
+
+    private void UpdateMuteToggle()
+    {
+        bool muted = MuteToggle.IsChecked == true;
+        MuteIcon.Glyph = muted ? "" : "";
+        var label = muted ? "Unmute" : "Mute";
+        ToolTipService.SetToolTip(MuteToggle, label + " (M)");
+        AutomationProperties.SetName(MuteToggle, label);
+        VolumeSlider.Opacity = muted ? 0.5 : 1;
     }
 
     private void ShowCursor(bool show)
@@ -1002,10 +1102,13 @@ public sealed partial class PlayerPage : Page
         Canvas.SetTop(PreviewBox, -PreviewBox.ActualHeight - 8);
     }
 
+    private double _drawnDuration;
+
     private void DrawChapters()
     {
         ChapterCanvas.Children.Clear();
-        double dur = _mpv?.Duration ?? 0;
+        double dur = _mpv?.GetDouble("duration") ?? 0;
+        _drawnDuration = dur;
         if (dur <= 0 || _chapters.Count < 2) return;
         double width = Math.Max(1, SeekArea.ActualWidth - 20);
         foreach (var c in _chapters.Skip(1))
@@ -1029,7 +1132,15 @@ public sealed partial class PlayerPage : Page
     private void Fullscreen_Click(object sender, RoutedEventArgs e) => App.Window.SetFullscreen(!App.Window.IsFullscreen);
     private void Stats_Click(object sender, RoutedEventArgs e) => _mpv?.Command("script-binding", "stats/display-stats-toggle");
 
-    private void OnFullscreenChanged() => FullscreenIcon.Glyph = App.Window.IsFullscreen ? "" : "";
+    private void OnFullscreenChanged()
+    {
+        FullscreenIcon.Glyph = App.Window.IsFullscreen ? "" : "";
+        var label = App.Window.IsFullscreen ? "Exit full screen" : "Full screen";
+        ToolTipService.SetToolTip(FullscreenButton, label + " (F)");
+        AutomationProperties.SetName(FullscreenButton, label);
+        // The title bar (which can hold focus) appears or disappears with full screen: keep the keys on the player.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => EnsurePlayerFocus());
+    }
 
     private void Video_Tapped(object sender, TappedRoutedEventArgs e)
     {
@@ -1039,7 +1150,8 @@ public sealed partial class PlayerPage : Page
 
     private void Video_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        TogglePause(); // undo the single tap
+        // Undo the single click's pause toggle (touch taps only show the controls, so there is nothing to undo).
+        if (e.PointerDeviceType == PointerDeviceType.Mouse) TogglePause();
         App.Window.SetFullscreen(!App.Window.IsFullscreen);
     }
 
@@ -1052,14 +1164,31 @@ public sealed partial class PlayerPage : Page
     private void ChangeVolume(double delta)
     {
         if (_mpv == null) return;
-        var v = Math.Clamp(_mpv.Volume + delta, 0, 150);
-        _mpv.SetProperty("volume", v);
-        Toast($"Volume {v:0}%");
+        // Read and write synchronously: the observed volume lags a little, and quick repeats (a held key, a fast
+        // wheel) would otherwise all start from the same stale value.
+        var v = Math.Clamp(Math.Round((_mpv.GetDouble("volume") ?? _mpv.Volume) + delta), 0, 150);
+        _mpv.SetPropertySync("volume", v.ToString(CultureInfo.InvariantCulture));
+        Toast($"Volume {v:0}%" + (_mpv.GetString("mute") == "yes" ? " (muted)" : ""));
     }
 
-    private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) => _mpv?.SetProperty("volume", e.NewValue);
+    private void VolumeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingVolume || _mpv == null) return;
+        _mpv.SetProperty("volume", e.NewValue);
+        // Dragging the volume up while muted means "I want to hear this".
+        if (MuteToggle.IsChecked == true && e.NewValue > e.OldValue)
+        {
+            _mpv.SetProperty("mute", false);
+            MuteToggle.IsChecked = false;
+            UpdateMuteToggle();
+        }
+    }
 
-    private void Mute_Click(object sender, RoutedEventArgs e) => _mpv?.SetProperty("mute", MuteToggle.IsChecked == true);
+    private void Mute_Click(object sender, RoutedEventArgs e)
+    {
+        _mpv?.SetProperty("mute", MuteToggle.IsChecked == true);
+        UpdateMuteToggle();
+    }
 
     private void Root_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
@@ -1357,7 +1486,13 @@ public sealed partial class PlayerPage : Page
 
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (_mpv == null || e.OriginalSource is TextBox or PasswordBox) return;
+        if (e.OriginalSource is TextBox or PasswordBox) return;
+        if (_mpv == null)
+        {
+            // The player couldn't start (error screen): Esc still leaves.
+            if (e.Key == VirtualKey.Escape) { e.Handled = true; App.Window.ClosePlayer(); }
+            return;
+        }
         if (e.OriginalSource is Control c && !ReferenceEquals(c, this) && c.FocusState == FocusState.Keyboard
             && e.Key is VirtualKey.Space or VirtualKey.Enter or VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
                 or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown)
@@ -1521,6 +1656,8 @@ public sealed partial class PlayerPage : Page
 
     [DllImport("user32.dll")] private static extern unsafe nint CreateCursor(nint instance, int hotX, int hotY, int width, int height, byte* andPlane, byte* xorPlane);
     [DllImport("kernel32.dll")] private static extern nint GetModuleHandleW(nint name);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint flags);
     [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint hdc);
     [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(nint hdc, int index);

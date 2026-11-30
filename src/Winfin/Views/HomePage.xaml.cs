@@ -13,11 +13,23 @@ public sealed partial class HomePage : Page
     private DateTime _loadedAt;
     private readonly Dictionary<string, (StackPanel section, ObservableCollection<ItemViewModel> items)> _sections = new();
 
+    private int _seenPlayback;
+
     public HomePage()
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Enabled;
+        // The player covers the shell without navigating it, so coming back from it doesn't reach OnNavigatedTo:
+        // refresh "Continue watching" / "Next up" once the server has the new position.
+        Loaded += (_, _) =>
+        {
+            App.Window.PlaybackReported += OnPlaybackReported;
+            if (_seenPlayback != App.Window.PlaybackVersion) OnPlaybackReported();
+        };
+        Unloaded += (_, _) => App.Window.PlaybackReported -= OnPlaybackReported;
     }
+
+    private void OnPlaybackReported() => _ = LoadAsync();
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -34,6 +46,7 @@ public sealed partial class HomePage : Page
     private async Task LoadAsync()
     {
         _loadedAt = DateTime.UtcNow;
+        _seenPlayback = App.Window.PlaybackVersion;
         HomeMessage.Visibility = Visibility.Collapsed;
         bool anyContent = _sections.Values.Any(s => s.section.Visibility == Visibility.Visible);
         Busy.IsActive = !anyContent;

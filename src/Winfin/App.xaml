@@ -11,6 +11,26 @@
                 <views:Templates />
             </ResourceDictionary.MergedDictionaries>
 
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F7F9F9F9" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F52B2B2B" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F52B2B2B" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Menus without their own presenter style (e.g. submenus) get the same solid, rounded surface as the rest
+                 (see Popups.cs): no desktop acrylic on the menu's rectangular popup window. -->
+            <Style x:Key="WinfinMenuFlyoutPresenterStyle" TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <Setter Property="SystemBackdrop" Value="{x:Null}" />
+                <Setter Property="Background" Value="{ThemeResource WinfinPopupBackground}" />
+            </Style>
+            <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource WinfinMenuFlyoutPresenterStyle}" />
+
             <!-- Let the window's Mica show through the main content area (like the Windows 11 Settings app). -->
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />

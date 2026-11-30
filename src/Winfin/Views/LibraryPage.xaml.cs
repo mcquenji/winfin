@@ -134,9 +134,12 @@ public sealed partial class LibraryPage : Page
 
         if (_args.ParentId != null)
         {
+            var args = _args;
             try
             {
-                var genres = await App.Client.GetGenresAsync(_args.ParentId);
+                var genres = await App.Client.GetGenresAsync(args.ParentId);
+                // This page is cached and reused: another library may have opened while the genres loaded.
+                if (!ReferenceEquals(args, _args)) return;
                 foreach (var g in genres.Items) GenreBox.Items.Add(new ComboBoxItem { Content = g.Name, Tag = g.Name });
             }
             catch { }
@@ -280,7 +283,7 @@ public sealed partial class LibraryPage : Page
         }
         else
         {
-            EmptyIcon.Glyph = ShellPage.GlyphFor(_args.CollectionType);
+            EmptyIcon.Glyph = ShellPage.GlyphFor(_args.CollectionType, _args.Title);
             EmptyTitle.Text = "Nothing here yet";
             EmptyBody.Text = "Items appear here once your Jellyfin server has scanned them.";
         }

@@ -43,10 +43,13 @@ public static partial class ChapterSegments
             .Where(p => p.Length > 1).ToList();
         if (parts.Count < 3) return result;
 
-        Part? intro = parts.FirstOrDefault(p => p.Title != null && IntroName().IsMatch(p.Title) && p.Length < 240);
-        Part? outro = parts.LastOrDefault(p => p.Title != null && OutroName().IsMatch(p.Title) && p.Length < 300);
-        Part? preview = parts.LastOrDefault(p => p.Title != null && PreviewName().IsMatch(p.Title) && p.Length < 120);
-        Part? recap = parts.FirstOrDefault(p => p.Title != null && RecapName().IsMatch(p.Title) && p.Length < 300);
+        // Names alone aren't enough: an opening sits in the first half and credits in the second. Otherwise a chapter
+        // like "Opening Credits" counts as the credits, or a stray "Intro" at the end makes auto-skip jump to the end.
+        double half = duration / 2;
+        Part? intro = parts.FirstOrDefault(p => p.Title != null && IntroName().IsMatch(p.Title) && p.Length < 240 && p.Start < half);
+        Part? outro = parts.LastOrDefault(p => p.Title != null && OutroName().IsMatch(p.Title) && p.Length < 300 && p.End > half && p != intro);
+        Part? preview = parts.LastOrDefault(p => p.Title != null && PreviewName().IsMatch(p.Title) && p.Length < 120 && p.Start > half);
+        Part? recap = parts.FirstOrDefault(p => p.Title != null && RecapName().IsMatch(p.Title) && p.Length < 300 && p.Start < half);
 
         bool LooksLikeSong(Part p, double min, double max)
         {
