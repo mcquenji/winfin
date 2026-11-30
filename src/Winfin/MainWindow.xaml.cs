@@ -110,7 +110,27 @@ public sealed partial class MainWindow : Window
         tb.ButtonInactiveForegroundColor = A(0x72, fg);
         tb.ButtonHoverBackgroundColor = A(dark ? (byte)0x15 : (byte)0x0F, fg);
         tb.ButtonPressedBackgroundColor = A(dark ? (byte)0x0B : (byte)0x09, fg);
+        SetDarkFrame(dark);
     }
+
+    private bool? _darkFrame;
+
+    /// <summary>
+    /// The window's dark-mode flag, not the XAML theme, decides the frame's 1 px top edge and Mica's light/dark tint,
+    /// and it otherwise follows the Windows theme. Keep it in step with the app's theme, and dark while the
+    /// always-dark player shows. (Full screen has no frame edge at all, see <see cref="SetFullscreen"/>.)
+    /// </summary>
+    private void SetDarkFrame(bool dark)
+    {
+        if (_darkFrame == dark) return;
+        _darkFrame = dark;
+        int on = dark ? 1 : 0;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref on, sizeof(int));
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
     public async Task StartAsync()
     {
@@ -283,7 +303,17 @@ public sealed partial class MainWindow : Window
     public void SetFullscreen(bool fullscreen)
     {
         if (fullscreen == IsFullscreen) return;
+        // With content extended into the title bar, Windows keeps a 1 px frame edge at the top of the window, even in
+        // full screen (white in light mode, right above the video). Full screen has no title bar: drop the extension
+        // there, and bring it back with the windowed title bar.
+        if (fullscreen) ExtendsContentIntoTitleBar = false;
         AppWindow.SetPresenter(fullscreen ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        if (!fullscreen)
+        {
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(AppTitleBar);
+            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        }
         UpdateChrome();
         FullscreenChanged?.Invoke();
     }
