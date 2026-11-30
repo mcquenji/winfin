@@ -16,6 +16,10 @@
             <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#59FFFFFF" />
+            <!-- Overlay surfaces (toast, up next, skip, preview): Fluent acrylic. WinUI's acrylic can't sample the video's
+                 swap chain, so over the picture they show their translucent fallback color instead of a blur. -->
+            <AcrylicBrush x:Key="OverlayAcrylicBrush" TintColor="#202020" TintOpacity="0.6" TintLuminosityOpacity="0.9" FallbackColor="#E6202020" />
+            <AcrylicBrush x:Key="SkipAcrylicBrush" TintColor="#F2F2F2" TintOpacity="0.6" TintLuminosityOpacity="0.9" FallbackColor="#E6F2F2F2" />
             <!-- Opened from the subtitle menu ("Subtitle options…"), anchored to the subtitles button. -->
             <Flyout x:Key="SubOptionsFlyout" x:Name="SubOptionsFlyout" Placement="Top" Opened="SubOptions_Opened">
                 <StackPanel Width="300" Spacing="12">
@@ -101,10 +105,27 @@
 
             <!-- Skip / up next -->
             <StackPanel Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,12" Spacing="10">
-                <Button x:Name="SkipButton" Visibility="Collapsed" Click="Skip_Click" AllowFocusOnInteraction="False"
-                        Padding="22,10" FontSize="16" FontWeight="SemiBold" CornerRadius="8" Background="#E6F2F2F2" Foreground="Black" BorderThickness="0" />
+                <!-- Skip intro / credits. With "after a countdown" the button fills up and "Don't skip" cancels. -->
+                <StackPanel x:Name="SkipPanel" Visibility="Collapsed" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button x:Name="SkipCancelButton" Visibility="Collapsed" Click="SkipCancel_Click" AllowFocusOnInteraction="False"
+                            Content="Don't skip" Padding="18,10" FontSize="16" CornerRadius="8" Foreground="White"
+                            Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Stretch" />
+                    <Button x:Name="SkipButton" Click="Skip_Click" AllowFocusOnInteraction="False"
+                            Padding="22,10" CornerRadius="8" Background="{StaticResource SkipAcrylicBrush}" Foreground="Black" BorderThickness="0">
+                        <Button.Resources>
+                            <AcrylicBrush x:Key="ButtonBackgroundPointerOver" TintColor="#FFFFFF" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFFFFFFF" />
+                            <AcrylicBrush x:Key="ButtonBackgroundPressed" TintColor="#D8D8D8" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFD8D8D8" />
+                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="Black" />
+                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="Black" />
+                        </Button.Resources>
+                        <StackPanel Spacing="5" MinWidth="110">
+                            <TextBlock x:Name="SkipText" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <ProgressBar x:Name="SkipProgress" Visibility="Collapsed" Minimum="0" Maximum="1" Foreground="Black" Background="#33000000" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
                 <Border x:Name="UpNextCard" Visibility="Collapsed" CornerRadius="10" Padding="14" Width="380"
-                        Background="#E6202020" BorderBrush="#33FFFFFF" BorderThickness="1">
+                        Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="140" />
@@ -146,7 +167,7 @@
                             AllowFocusOnInteraction="False" ValueChanged="SeekSlider_ValueChanged" AutomationProperties.Name="Seek"
                             PointerMoved="SeekSlider_PointerMoved" PointerExited="SeekSlider_PointerExited" />
                     <Canvas x:Name="PreviewCanvas" IsHitTestVisible="False">
-                        <Border x:Name="PreviewBox" Visibility="Collapsed" CornerRadius="6" BorderBrush="#66FFFFFF" BorderThickness="1" Background="#E6101010">
+                        <Border x:Name="PreviewBox" Visibility="Collapsed" CornerRadius="6" BorderBrush="#66FFFFFF" BorderThickness="1" Background="{StaticResource OverlayAcrylicBrush}">
                             <StackPanel>
                                 <Canvas x:Name="PreviewClip" Width="240" Height="135">
                                     <Image x:Name="PreviewImage" Stretch="None" />
@@ -223,7 +244,7 @@
 
         <!-- Toast -->
         <Border x:Name="ToastBorder" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,90,0,0"
-                Padding="16,10" CornerRadius="8" Background="#E6202020" BorderBrush="#33FFFFFF" BorderThickness="1" IsHitTestVisible="False">
+                Padding="16,10" CornerRadius="8" Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1" IsHitTestVisible="False">
             <TextBlock x:Name="ToastText" Foreground="White" TextWrapping="Wrap" MaxWidth="600" />
         </Border>
 

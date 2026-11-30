@@ -290,17 +290,46 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (e.g. from the Intro Skipper plugin), or the file's chapters as a fallback.">
+            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (e.g. from the Intro Skipper plugin), or the file's chapters and subtitles as a fallback.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEB9D;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard Header="Show skip buttons"><ToggleSwitch x:Name="SkipButtonsToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
-                    <tk:SettingsCard Header="Skip intros automatically"><ToggleSwitch x:Name="AutoIntroToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
-                    <tk:SettingsCard Header="Skip recaps automatically"><ToggleSwitch x:Name="AutoRecapToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
-                    <tk:SettingsCard Header="Skip credits automatically" Description="When there's a next episode, the up-next countdown starts at the credits instead.">
-                        <ToggleSwitch x:Name="AutoCreditsToggle" Toggled="Setting_Changed" />
+                    <tk:SettingsCard Header="Skip intros automatically">
+                        <ComboBox x:Name="SkipIntroBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip intros automatically">
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                            <ComboBoxItem Content="Right away" Tag="On" />
+                            <ComboBoxItem Content="After a countdown" Tag="Delayed" />
+                        </ComboBox>
                     </tk:SettingsCard>
-                    <tk:SettingsCard Header="Skip previews automatically"><ToggleSwitch x:Name="AutoPreviewToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
-                    <tk:SettingsCard Header="Find intros and credits from chapters" Description="When the server has no intro/credits info, Winfin looks at the file's chapters: their names, a typical ~90 s opening/ending length near the start or end, and whether anyone is talking in them."><ToggleSwitch x:Name="ChapterDetectToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip recaps automatically">
+                        <ComboBox x:Name="SkipRecapBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip recaps automatically">
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                            <ComboBoxItem Content="Right away" Tag="On" />
+                            <ComboBoxItem Content="After a countdown" Tag="Delayed" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip credits automatically" Description="When the credits end the episode and there's a next one, the up-next card takes over instead.">
+                        <ComboBox x:Name="SkipCreditsBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip credits automatically">
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                            <ComboBoxItem Content="Right away" Tag="On" />
+                            <ComboBoxItem Content="After a countdown" Tag="Delayed" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip previews automatically">
+                        <ComboBox x:Name="SkipPreviewBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip previews automatically">
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                            <ComboBoxItem Content="Right away" Tag="On" />
+                            <ComboBoxItem Content="After a countdown" Tag="Delayed" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Countdown before skipping" Description="For “After a countdown”: the skip button counts down, and “Don't skip” cancels it.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <NumberBox x:Name="SkipDelayBox" Minimum="1" Maximum="30" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed"
+                                       AutomationProperties.Name="Countdown before skipping, in seconds" />
+                            <TextBlock Text="seconds" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Find intros and credits in the file" Description="When the server has no intro/credits info, Winfin looks at the file's chapters (their names, a typical ~90 s opening/ending length near the start or end, and whether anyone is talking in them). Without chapters, anime openings and endings are found as song-length stretches without dialogue in the subtitles."><ToggleSwitch x:Name="ChapterDetectToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
             <tk:SettingsExpander Header="Advanced mpv options" Description="One option per line (key=value). Applied after Winfin's own settings. For experts.">

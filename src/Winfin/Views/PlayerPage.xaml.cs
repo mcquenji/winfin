@@ -370,12 +370,15 @@ public sealed partial class PlayerPage : Page
         _externalSubIndex.Clear();
         _segments = [];
         _serverSegments = [];
+        _dialogueFile = null;
+        _segmentsLogged = null;
         _chapters = [];
         _trick = null;
         _trickTiles.Clear();
         _next = _prev = null;
         UpNextCard.Visibility = Visibility.Collapsed;
-        SkipButton.Visibility = Visibility.Collapsed;
+        SkipPanel.Visibility = Visibility.Collapsed;
+        _countdownKey = null;
         ErrorPanel.Visibility = Visibility.Collapsed;
         ChapterCanvas.Children.Clear();
 
@@ -383,6 +386,7 @@ public sealed partial class PlayerPage : Page
         {
             var item = await App.Client.GetItemAsync(requested.Id, ct);
             _item = item;
+            _ = DetectAnimeAsync(item, ct);
             UpdateTitle();
 
             var info = await App.Client.GetPlaybackInfoAsync(item.Id, mediaSourceId, startTicks ?? 0, ct);
@@ -451,6 +455,7 @@ public sealed partial class PlayerPage : Page
         //    (often "Signs & Songs") is never what you end up watching while the server is busy.
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         _chapters = Chapter.ParseList(_mpv.GetString("chapter-list"));
+        if (_chapters.Count > 0) Log.Info("Chapters: " + string.Join(" | ", _chapters.Select(c => FormattableString.Invariant($"{c.Time:0} {c.Title}"))));
         DrawChapters();
         RebuildSegments();
         var audio = TrackSelector.PickAudio(_tracks, S, SeriesMemory());
@@ -486,6 +491,7 @@ public sealed partial class PlayerPage : Page
             Log.Info($"Loaded {externals.Count} server subtitle(s) in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
 
         RebuildSegments(); // server subtitles can confirm/deny intro and credits chapters
+        _ = EnsureDialogueForDetectionAsync(item, source, ct);
 
         // Subtitles downloaded from the detail page that couldn't be saved to Jellyfin: load them for this session.
         var pending = App.Subtitles.LocalFor(item.Id);
@@ -559,39 +565,90 @@ public sealed partial class PlayerPage : Page
     private List<MediaSegmentDto> _serverSegments = [];
 
     /// <summary>
-    /// Server media segments, completed with intro/credits/preview found from the file's chapters for every type the
-    /// server doesn't provide.
+    /// Server media segments, completed with intro/credits/preview found from the file's chapters (or, without usable
+    /// chapters, from gaps in the dialogue) for every type the server doesn't provide.
     /// </summary>
     private void RebuildSegments()
     {
         var segments = new List<MediaSegmentDto>(_serverSegments);
-        if (S.DetectSegmentsFromChapters && _mpv != null && _chapters.Count >= 3)
+        if (S.DetectSegmentsFromChapters && _mpv != null)
         {
-            var cues = DialogueCueTimes();
-            Func<double, double, int>? lines = cues == null ? null : (a, b) => cues.Count(t => t >= a && t < b);
-            var detected = ChapterSegments.Detect(_chapters, _mpv.GetDouble("duration") ?? _mpv.Duration, lines);
+            double dur = _mpv.GetDouble("duration") ?? _mpv.Duration;
+            var cues = DialogueCues();
+            Func<double, double, int>? lines = cues == null ? null : (a, b) => cues.Count(c => c.Start >= a && c.Start < b);
+            var detected = ChapterSegments.Detect(_chapters, dur, lines);
+            if (cues != null)
+                foreach (var d in ChapterSegments.DetectFromDialogue(cues, dur, _isAnime).Where(d => detected.All(x => x.Type != d.Type)))
+                    detected.Add(d);
             foreach (var d in detected.Where(d => _serverSegments.All(s => s.Type != d.Type)))
                 segments.Add(d);
-            if (detected.Count > 0 && _segments.Count(s => s.Id?.StartsWith("chapter-") == true) != detected.Count)
-                Log.Info("Chapter segments: " + string.Join(", ", detected.Select(d => $"{d.Type} {d.StartTicks / TicksPerSecond}-{d.EndTicks / TicksPerSecond}s"))
-                         + (cues == null ? " (length/position only)" : $" (checked against {cues.Count} dialogue lines)"));
+            string summary = string.Join(", ", detected.Select(d => $"{d.Type} {d.StartTicks / TicksPerSecond}-{d.EndTicks / TicksPerSecond}s ({d.Id?.Split('-')[0]})"));
+            if (summary != _segmentsLogged)
+            {
+                _segmentsLogged = summary;
+                if (detected.Count > 0)
+                    Log.Info("Detected segments: " + summary + (cues == null ? " (no dialogue subtitles to check against)" : $" (checked against {cues.Count} dialogue lines)"));
+            }
         }
         _segments = segments;
     }
 
-    /// <summary>Dialogue cue times from a local text subtitle (full dialogue, not signs) if one is available.</summary>
-    private List<double>? DialogueCueTimes()
+    private string? _segmentsLogged;
+    private bool _isAnime;
+
+    /// <summary>Anime (genre, AniDB/AniList ids or an "anime" folder) gets the full dialogue-based detection.</summary>
+    private async Task DetectAnimeAsync(BaseItemDto item, CancellationToken ct)
+    {
+        _isAnime = SubtitleService.DetectAnime(item, null);
+        if (_isAnime || item.SeriesId == null) return;
+        try
+        {
+            var series = await App.Client.GetItemAsync(item.SeriesId, ct);
+            if (ct.IsCancellationRequested || _item != item || !SubtitleService.DetectAnime(item, series)) return;
+            _isAnime = true;
+            RebuildSegments();
+        }
+        catch { }
+    }
+    private string? _dialogueFile;
+
+    /// <summary>Dialogue lines from a local text subtitle (full dialogue, not signs), if one is available.</summary>
+    private List<Cue>? DialogueCues()
     {
         var file = _tracks
             .Where(t => t.Type == "sub" && !t.IsSigns && !t.IsBitmap && t.ExternalFilename != null && File.Exists(t.ExternalFilename))
             .OrderByDescending(t => t.Selected)
             .Select(t => t.ExternalFilename!)
-            .FirstOrDefault();
+            .FirstOrDefault() ?? (_dialogueFile != null && File.Exists(_dialogueFile) ? _dialogueFile : null);
         if (file == null) return null;
-        var cues = ChapterSegments.ReadCueTimes(file);
+        var cues = ChapterSegments.ReadCues(file);
         return cues.Count >= 20 ? cues : null;
     }
 
+    /// <summary>
+    /// Intro/credits detection without server segments works best with the dialogue timing. When no subtitle file is
+    /// on this PC yet, fetch one embedded text track from the server in the background (cached for replays).
+    /// </summary>
+    private async Task EnsureDialogueForDetectionAsync(BaseItemDto item, MediaSourceInfo source, CancellationToken ct)
+    {
+        if (!S.DetectSegmentsFromChapters || DialogueCues() != null || source.Id == null) return;
+        // Nothing to add when the server or the chapters already mark both.
+        if (_segments.Any(s => s.Type == "Intro") && _segments.Any(s => s.Type == "Outro")) return;
+        var stream = source.MediaStreams
+            .Where(m => m.Type == "Subtitle" && !m.IsExternal && m.IsTextSubtitleStream && !m.IsForced && !MpvTrack.LooksLikeSigns(m.Title))
+            .OrderByDescending(m => m.Codec is "ass" or "ssa") // fansub ASS keeps songs in their own styles
+            .FirstOrDefault();
+        if (stream == null) return;
+        try
+        {
+            var path = await SubtitleCache.GetAsync(App.Client, item.Id, source.Id, stream, ct);
+            if (ct.IsCancellationRequested || _item != item) return;
+            _dialogueFile = path;
+            RebuildSegments();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Warn("Fetching dialogue subtitles for intro/credits detection failed: " + e.Message); }
+    }
     private async Task LoadNeighboursAsync(BaseItemDto item, CancellationToken ct)
     {
         PrevButton.Visibility = NextButton.Visibility = item.IsEpisode ? Visibility.Visible : Visibility.Collapsed;
@@ -686,16 +743,20 @@ public sealed partial class PlayerPage : Page
         return t.FfIndex is int ff ? ff + externalCount : null;
     }
 
+    /// <summary>WINFIN_DEV_NOREPORT=1: test runs that must not change the watch state on the server.</summary>
+    private static readonly bool NoReports = Environment.GetEnvironmentVariable("WINFIN_DEV_NOREPORT") == "1";
+
     private async Task ReportStartAsync()
     {
         _lastReport = DateTime.UtcNow;
+        if (NoReports) return;
         try { await App.Client.ReportPlaybackStartAsync(ProgressInfo()); } catch (Exception e) { Log.Warn("Report start failed: " + e.Message); }
     }
 
     private async Task ReportProgressAsync(string? evt = null)
     {
         _lastReport = DateTime.UtcNow;
-        if (_stopped || !_fileLoaded) return;
+        if (_stopped || !_fileLoaded || NoReports) return;
         try { await App.Client.ReportPlaybackProgressAsync(ProgressInfo(evt)); } catch { }
     }
 
@@ -703,6 +764,7 @@ public sealed partial class PlayerPage : Page
     {
         if (_stopped || _item == null) return;
         _stopped = true;
+        if (NoReports) return;
         var info = ProgressInfo();
         if (_mpv is { } mpv && (mpv.EofReached || (mpv.Duration > 0 && mpv.TimePos >= mpv.Duration - 1)))
             info.PositionTicks = (long)(mpv.Duration * TicksPerSecond);
@@ -933,46 +995,106 @@ public sealed partial class PlayerPage : Page
         _ => "Skip",
     };
 
-    private bool AutoSkip(string? type) => type switch
+    private static string SkippedLabel(string? type) => type switch
     {
-        "Intro" => S.AutoSkipIntro,
-        "Outro" => S.AutoSkipCredits,
-        "Recap" => S.AutoSkipRecap,
-        "Preview" => S.AutoSkipPreview,
-        "Commercial" => true,
-        _ => false,
+        "Intro" => "Skipped intro",
+        "Outro" => "Skipped credits",
+        "Recap" => "Skipped recap",
+        "Preview" => "Skipped preview",
+        "Commercial" => "Skipped ad",
+        _ => "Skipped",
     };
+
+    private static SkipMode ModeFor(string? type) => type switch
+    {
+        "Intro" => S.SkipIntro,
+        "Outro" => S.SkipCredits,
+        "Recap" => S.SkipRecap,
+        "Preview" => S.SkipPreview,
+        "Commercial" => SkipMode.On,
+        _ => SkipMode.Off,
+    };
+
+    private static string SegmentKey(MediaSegmentDto s) => s.Id ?? $"{s.Type}{s.StartTicks}";
+
+    /// <summary>
+    /// Where the episode's ending starts: credits that run to the end (or straight into a preview that does), else a
+    /// preview at the very end. Credits followed by more of the episode (a post-credits scene) aren't the ending:
+    /// those are skipped like any other segment, so nothing after them is lost.
+    /// </summary>
+    private long? EndingStartTicks(double dur)
+    {
+        long nearEnd = (long)((dur - 10) * TicksPerSecond);
+        var preview = _segments.Where(s => s.Type == "Preview" && s.EndTicks >= nearEnd).MinBy(s => s.StartTicks);
+        long reach = (preview?.StartTicks ?? nearEnd) - 2 * TicksPerSecond;
+        var credits = _segments.Where(s => s.Type == "Outro" && s.EndTicks >= reach).MinBy(s => s.StartTicks);
+        long? start = credits?.StartTicks ?? preview?.StartTicks;
+        // Something marked as the ending in the first half is a misdetection: never cut an episode short for it.
+        return start is long t && t >= dur * TicksPerSecond / 2 ? t : null;
+    }
+
+    private string? _countdownKey;
+    private double _countdownLeft;
+    private DateTime _lastSegmentTick;
 
     private void UpdateSegments(double pos, double dur)
     {
         if (!_fileLoaded || _mpv == null) return;
+        var now = DateTime.UtcNow;
+        double elapsed = Math.Clamp((now - _lastSegmentTick).TotalSeconds, 0, 1);
+        _lastSegmentTick = now;
         long ticks = (long)(pos * TicksPerSecond);
-        var seg = _segments.FirstOrDefault(s => ticks >= s.StartTicks && ticks < s.EndTicks - TicksPerSecond);
-        bool showSkip = false;
-        if (seg != null)
+        long? ending = dur > 0 ? EndingStartTicks(dur) : null;
+        bool upNext = _next != null && S.AutoPlayNextEpisode && !_upNextDismissed && dur > 0;
+
+        // In the ending, with a next episode queued, the up-next card is the skip: it counts down to that episode.
+        var seg = upNext && ending is long endingStart && ticks >= endingStart
+            ? null
+            : _segments.FirstOrDefault(s => ticks >= s.StartTicks && ticks < s.EndTicks - TicksPerSecond);
+        string? key = seg != null ? SegmentKey(seg) : null;
+        if (key != _countdownKey) _countdownKey = null; // left the segment the countdown was for
+
+        bool show = false, counting = false;
+        if (seg != null && key != null)
         {
-            string key = seg.Id ?? $"{seg.Type}{seg.StartTicks}";
-            bool outroWithNext = seg.Type == "Outro" && _next != null && S.AutoPlayNextEpisode;
-            if (AutoSkip(seg.Type) && !_autoSkipped.Contains(key) && !outroWithNext)
+            // Skipped once (or the countdown was cancelled): from then on only the button, e.g. after seeking back.
+            var mode = _autoSkipped.Contains(key) ? SkipMode.Off : ModeFor(seg.Type);
+            if (mode == SkipMode.On) SkipSegment(seg, automatic: true);
+            else if (mode == SkipMode.Delayed)
             {
-                _autoSkipped.Add(key);
-                SeekTo(seg.EndTicks / (double)TicksPerSecond);
-                Toast(SegmentLabel(seg.Type).Replace("Skip", "Skipped"));
+                if (_countdownKey != key) { _countdownKey = key; _countdownLeft = Math.Max(1, S.SkipDelaySeconds); }
+                // Only while the picture actually plays: not while paused, loading or buffering.
+                else if (!_mpv.Paused && !_mpv.PausedForCache && !_loading) _countdownLeft -= elapsed;
+                if (_countdownLeft <= 0) SkipSegment(seg, automatic: true);
+                else show = counting = true;
             }
-            else if (S.ShowSkipButtons && !outroWithNext)
+            else show = S.ShowSkipButtons;
+        }
+
+        if (show && seg != null)
+        {
+            var label = SegmentLabel(seg.Type);
+            SkipButton.Tag = seg;
+            if (counting)
             {
-                SkipButton.Content = SegmentLabel(seg.Type);
-                SkipButton.Tag = seg;
-                showSkip = true;
+                int left = (int)Math.Ceiling(_countdownLeft);
+                SkipText.Text = $"{label} · {left} s";
+                SkipProgress.Value = 1 - _countdownLeft / Math.Max(1, S.SkipDelaySeconds);
+                AutomationProperties.SetName(SkipButton, $"{label} now. Skipping automatically in {left} seconds");
+            }
+            else
+            {
+                SkipText.Text = label;
+                AutomationProperties.SetName(SkipButton, label);
             }
         }
-        SkipButton.Visibility = showSkip ? Visibility.Visible : Visibility.Collapsed;
+        SkipProgress.Visibility = SkipCancelButton.Visibility = counting ? Visibility.Visible : Visibility.Collapsed;
+        SkipPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
-        // Up next card: at the credits segment, or in the final seconds.
-        if (_next != null && S.AutoPlayNextEpisode && !_upNextDismissed && dur > 0)
+        // Up next card: from the start of the ending (credits / preview), or in the final seconds.
+        if (upNext)
         {
-            var outro = _segments.FirstOrDefault(s => s.Type == "Outro" && s.EndTicks >= (dur - 10) * TicksPerSecond);
-            double trigger = outro != null ? outro.StartTicks / (double)TicksPerSecond : dur - Math.Max(S.NextEpisodeCountdownSeconds, 1);
+            double trigger = ending is long e ? e / (double)TicksPerSecond : dur - Math.Max(S.NextEpisodeCountdownSeconds, 1);
             if (pos >= trigger)
             {
                 if (UpNextCard.Visibility != Visibility.Visible)
@@ -989,11 +1111,26 @@ public sealed partial class PlayerPage : Page
         else UpNextCard.Visibility = Visibility.Collapsed;
     }
 
-    private void Skip_Click(object sender, RoutedEventArgs e)
+    private void SkipSegment(MediaSegmentDto seg, bool automatic)
     {
-        if (SkipButton.Tag is MediaSegmentDto seg) SeekTo(seg.EndTicks / (double)TicksPerSecond);
+        _autoSkipped.Add(SegmentKey(seg));
+        _countdownKey = null;
+        SeekTo(seg.EndTicks / (double)TicksPerSecond);
+        if (automatic) Toast(SkippedLabel(seg.Type));
     }
 
+    private void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        if (SkipButton.Tag is MediaSegmentDto seg) SkipSegment(seg, automatic: false);
+    }
+
+    /// <summary>"Don't skip": this segment plays; the button stays for skipping it by hand.</summary>
+    private void SkipCancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_countdownKey != null) _autoSkipped.Add(_countdownKey);
+        _countdownKey = null;
+        Toast("Not skipping");
+    }
     private void UpNextPlay_Click(object sender, RoutedEventArgs e) => _ = PlayNeighbourAsync(_next);
 
     private void UpNextHide_Click(object sender, RoutedEventArgs e)

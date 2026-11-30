@@ -32,8 +32,11 @@
 
         <Frame x:Name="RootFrame" Grid.Row="1" Navigated="RootFrame_Navigated" />
 
-        <!-- App-wide notifications -->
-        <InfoBar x:Name="GlobalInfoBar" Grid.Row="1" IsOpen="False" VerticalAlignment="Bottom" HorizontalAlignment="Right"
-                 Margin="24" MaxWidth="520" Canvas.ZIndex="10" />
+        <!-- App-wide notifications, floating over the page: on acrylic, since an informational InfoBar's own background
+             is almost fully transparent. Rounded like the bar itself; nothing shows while it's closed. -->
+        <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="24" MaxWidth="520" Canvas.ZIndex="10"
+                CornerRadius="8" Background="{ThemeResource WinfinPopupBackground}">
+            <InfoBar x:Name="GlobalInfoBar" IsOpen="False" CornerRadius="8" />
+        </Border>
     </Grid>
 </Window>

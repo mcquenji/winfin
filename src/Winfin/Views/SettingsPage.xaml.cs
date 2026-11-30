@@ -66,6 +66,8 @@ public sealed partial class SettingsPage : Page
         _audio.CollectionChanged += (_, _) => { OrderChanged(_audio, l => S.AudioLanguages = l); UpdateLanguageSummaries(); };
         _subs.CollectionChanged += (_, _) => { OrderChanged(_subs, l => S.SubtitleLanguages = l); UpdateLanguageSummaries(); };
         _providers.CollectionChanged += (_, _) => OrderChanged(_providers, l => S.ProviderOrder = l);
+        Popups.KeepSuggestionsInWindow(AudioLangAdd);
+        Popups.KeepSuggestionsInWindow(SubLangAdd);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -137,10 +139,11 @@ public sealed partial class SettingsPage : Page
         AutoNextToggle.IsOn = S.AutoPlayNextEpisode;
         CountdownBox.Value = S.NextEpisodeCountdownSeconds;
         SkipButtonsToggle.IsOn = S.ShowSkipButtons;
-        AutoIntroToggle.IsOn = S.AutoSkipIntro;
-        AutoRecapToggle.IsOn = S.AutoSkipRecap;
-        AutoCreditsToggle.IsOn = S.AutoSkipCredits;
-        AutoPreviewToggle.IsOn = S.AutoSkipPreview;
+        Select(SkipIntroBox, S.SkipIntro.ToString());
+        Select(SkipRecapBox, S.SkipRecap.ToString());
+        Select(SkipCreditsBox, S.SkipCredits.ToString());
+        Select(SkipPreviewBox, S.SkipPreview.ToString());
+        SkipDelayBox.Value = S.SkipDelaySeconds;
         ChapterDetectToggle.IsOn = S.DetectSegmentsFromChapters;
         ExtraOptionsBox.Text = S.ExtraMpvOptions;
 
@@ -303,10 +306,10 @@ public sealed partial class SettingsPage : Page
         S.StartFullscreen = FullscreenToggle.IsOn;
         S.AutoPlayNextEpisode = AutoNextToggle.IsOn;
         S.ShowSkipButtons = SkipButtonsToggle.IsOn;
-        S.AutoSkipIntro = AutoIntroToggle.IsOn;
-        S.AutoSkipRecap = AutoRecapToggle.IsOn;
-        S.AutoSkipCredits = AutoCreditsToggle.IsOn;
-        S.AutoSkipPreview = AutoPreviewToggle.IsOn;
+        S.SkipIntro = Enum.Parse<SkipMode>(TagOf(SkipIntroBox));
+        S.SkipRecap = Enum.Parse<SkipMode>(TagOf(SkipRecapBox));
+        S.SkipCredits = Enum.Parse<SkipMode>(TagOf(SkipCreditsBox));
+        S.SkipPreview = Enum.Parse<SkipMode>(TagOf(SkipPreviewBox));
         S.DetectSegmentsFromChapters = ChapterDetectToggle.IsOn;
 
         S.Theme = Enum.Parse<AppTheme>(TagOf(ThemeBox));
@@ -329,6 +332,7 @@ public sealed partial class SettingsPage : Page
         else if (sender == CacheBox) S.CacheMegabytes = v;
         else if (sender == SeekStepBox) S.SeekStepSeconds = v;
         else if (sender == CountdownBox) S.NextEpisodeCountdownSeconds = v;
+        else if (sender == SkipDelayBox) S.SkipDelaySeconds = Math.Clamp(v, 1, 30);
         App.Settings.Save();
     }
 

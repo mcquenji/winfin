@@ -21,6 +21,17 @@ public enum QualityProfile { Fast, Balanced, HighQuality }
 public enum AppTheme { System, Light, Dark }
 public enum AssOverride { Keep, Scale, Force }
 
+/// <summary>What happens when playback reaches an intro, recap, credits or preview.</summary>
+public enum SkipMode
+{
+    /// <summary>Nothing automatic (the skip button still shows if enabled).</summary>
+    Off,
+    /// <summary>Skip right away.</summary>
+    On,
+    /// <summary>Count down first (<see cref="AppSettings.SkipDelaySeconds"/>); the skip can be cancelled meanwhile.</summary>
+    Delayed,
+}
+
 public sealed class SeriesTrackMemory
 {
     public string? AudioLanguage { get; set; }
@@ -79,10 +90,17 @@ public sealed class AppSettings
     public bool AutoPlayNextEpisode { get; set; } = true;
     public int NextEpisodeCountdownSeconds { get; set; } = 10;
     public bool ShowSkipButtons { get; set; } = true;
-    public bool AutoSkipIntro { get; set; }
-    public bool AutoSkipCredits { get; set; }
-    public bool AutoSkipRecap { get; set; }
-    public bool AutoSkipPreview { get; set; }
+    public SkipMode SkipIntro { get; set; }
+    public SkipMode SkipCredits { get; set; }
+    public SkipMode SkipRecap { get; set; }
+    public SkipMode SkipPreview { get; set; }
+    /// <summary>Countdown before a <see cref="SkipMode.Delayed"/> skip.</summary>
+    public int SkipDelaySeconds { get; set; } = 5;
+    // Up to 0.1.16 auto-skip was on/off: read once and turned into the modes above (see SettingsService.Migrate).
+    public bool? AutoSkipIntro { get; set; }
+    public bool? AutoSkipCredits { get; set; }
+    public bool? AutoSkipRecap { get; set; }
+    public bool? AutoSkipPreview { get; set; }
     public bool DetectSegmentsFromChapters { get; set; } = true;
     public bool StartFullscreen { get; set; }
     public string ExtraMpvOptions { get; set; } = "";
@@ -143,7 +161,7 @@ public sealed class SettingsService
         Migrate();
     }
 
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
 
     private void Migrate()
     {
@@ -155,6 +173,16 @@ public sealed class SettingsService
             if (Math.Abs(s.SubtitleScale - 0.5) < 0.001) s.SubtitleScale = 1.0;
             if (s.SubtitlePosition <= 50) s.SubtitlePosition = 100;
         }
+        if (s.SettingsVersion < 3)
+        {
+            static SkipMode From(bool? on) => on == true ? SkipMode.On : SkipMode.Off;
+            s.SkipIntro = From(s.AutoSkipIntro);
+            s.SkipCredits = From(s.AutoSkipCredits);
+            s.SkipRecap = From(s.AutoSkipRecap);
+            s.SkipPreview = From(s.AutoSkipPreview);
+        }
+        s.AutoSkipIntro = s.AutoSkipCredits = s.AutoSkipRecap = s.AutoSkipPreview = null;
+        s.SkipDelaySeconds = Math.Clamp(s.SkipDelaySeconds, 1, 30);
         s.SubtitlePosition = Math.Clamp(s.SubtitlePosition, 50, 100);
         s.SettingsVersion = CurrentVersion;
     }

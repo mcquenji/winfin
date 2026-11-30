@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         // The title bar control itself should never hold keyboard focus (its buttons still can): when the focused
         // control disappears, focus would land on it, out of reach of the page's shortcuts.
         AppTitleBar.IsTabStop = false;
+        Popups.KeepSuggestionsInWindow(SearchBox);
     }
 
     /// <summary>Bumped when the server has the latest position / watched state after playback (see PlaybackReported).</summary>
@@ -134,7 +135,11 @@ public sealed partial class MainWindow : Window
                 }
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), openId);
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_PLAY") is { Length: > 0 } playId)
-                    OpenPlayer(new PlayRequest { Item = await App.Client.GetItemAsync(playId) });
+                    OpenPlayer(new PlayRequest
+                    {
+                        Item = await App.Client.GetItemAsync(playId),
+                        StartTicks = double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_START"), System.Globalization.CultureInfo.InvariantCulture, out var startSec) ? (long)(startSec * 10_000_000) : null,
+                    });
             }
             catch (Jellyfin.JellyfinException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
             {

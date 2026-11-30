@@ -12,18 +12,19 @@
             </ResourceDictionary.MergedDictionaries>
 
             <ResourceDictionary.ThemeDictionaries>
+                <!-- Fluent's default acrylic, drawn in the app window (see Popups.cs). -->
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F7F9F9F9" />
+                    <AcrylicBrush x:Key="WinfinPopupBackground" TintColor="#FCFCFC" TintOpacity="0" TintLuminosityOpacity="0.85" FallbackColor="#F9F9F9" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F52B2B2B" />
+                    <AcrylicBrush x:Key="WinfinPopupBackground" TintColor="#2C2C2C" TintOpacity="0.15" TintLuminosityOpacity="0.96" FallbackColor="#2C2C2C" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="WinfinPopupBackground" Color="#F52B2B2B" />
+                    <AcrylicBrush x:Key="WinfinPopupBackground" TintColor="#2C2C2C" TintOpacity="0.15" TintLuminosityOpacity="0.96" FallbackColor="#2C2C2C" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <!-- Menus without their own presenter style (e.g. submenus) get the same solid, rounded surface as the rest
+            <!-- Menus without their own presenter style (e.g. submenus) get the same rounded acrylic surface as the rest
                  (see Popups.cs): no desktop acrylic on the menu's rectangular popup window. -->
             <Style x:Key="WinfinMenuFlyoutPresenterStyle" TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
                 <Setter Property="SystemBackdrop" Value="{x:Null}" />

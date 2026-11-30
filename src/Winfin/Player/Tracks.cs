@@ -29,7 +29,10 @@ public sealed class MpvTrack
     private static readonly Regex CommentaryRegex = new(@"commentary|kommentar|description|audio\s*desc", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Signs &amp; songs / forced track (only translates on-screen text and lyrics).</summary>
-    public bool IsSigns => Forced || (Title != null && SignsRegex.IsMatch(Title));
+    public bool IsSigns => Forced || LooksLikeSigns(Title);
+
+    /// <summary>A track title like "Signs &amp; Songs" or "Forced".</summary>
+    public static bool LooksLikeSigns(string? title) => title != null && SignsRegex.IsMatch(title);
     public bool IsHearingImpaired => HearingImpaired || (Title != null && HiRegex.IsMatch(Title));
     public bool IsCommentary => Title != null && CommentaryRegex.IsMatch(Title);
     public bool IsStyled => Codec is "ass" or "ssa";
