@@ -26,6 +26,44 @@
                 <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
             </Style>
 
+            <!-- Covers a card's artwork: the whole image plays, with a play badge and a darkening hover. -->
+            <Style x:Key="ArtworkPlayButtonStyle" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualMargin" Value="-2" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid Background="Transparent">
+                                <Border x:Name="Hover" Background="Black" Opacity="0" />
+                                <Border x:Name="Badge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,22" Width="40" Height="40" CornerRadius="20"
+                                        Background="#B3000000" BorderBrush="#40FFFFFF" BorderThickness="1">
+                                    <FontIcon Glyph="&#xF5B0;" FontSize="16" Foreground="White" Margin="2,0,0,0" />
+                                </Border>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Hover.Opacity" Value="0.2" />
+                                                <Setter Target="Badge.Background" Value="#F2000000" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Hover.Opacity" Value="0.3" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- Borderless button for secondary actions ("See all", "Show more"). -->
             <Style x:Key="SubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
@@ -67,7 +105,7 @@
                 <Setter Property="ScrollViewer.IsHorizontalRailEnabled" Value="True" />
                 <!-- Bleed into the page's right margin so rows scroll to the window edge instead of stopping short. -->
                 <Setter Property="Margin" Value="0,0,-36,0" />
-                <Setter Property="Padding" Value="0,0,36,14" />
+                <Setter Property="Padding" Value="0,0,36,8" />
                 <Setter Property="ItemsPanel">
                     <Setter.Value>
                         <ItemsPanelTemplate>

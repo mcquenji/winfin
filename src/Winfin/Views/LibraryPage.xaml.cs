@@ -57,6 +57,58 @@ public sealed partial class LibraryPage : Page
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Enabled;
         Navigator.AttachContextMenu(Grid);
+        Grid.SizeChanged += (_, e) => UpdateCardWidth(e.NewSize.Width);
+        Grid.ContainerContentChanging += Grid_ContainerContentChanging;
+    }
+
+    private double _cardWidth = 156;
+
+    /// <summary>
+    /// Posters grow a little (156–196 px) to use the row's spare width instead of leaving a ragged gap on the right,
+    /// which also gives long titles more room.
+    /// </summary>
+    private void UpdateCardWidth(double gridWidth)
+    {
+        double avail = gridWidth - Grid.Padding.Right;
+        if (avail <= 0) return;
+        const double min = 156, max = 196, gap = 14;
+        int cols = Math.Max(1, (int)((avail + gap) / (min + gap)));
+        double w = Math.Clamp(Math.Floor((avail + gap) / cols - gap), min, max);
+        if (Math.Abs(w - _cardWidth) < 0.5) return;
+        _cardWidth = w;
+        // The wrap grid sizes every cell from its first item, so give it the new cell size explicitly
+        // (card + caption block + the container's 14/18 px margins).
+        EnsureWrapSize();
+        if (Grid.ItemsPanelRoot is Panel panel)
+            foreach (var c in panel.Children.OfType<GridViewItem>()) ApplyCardWidth(c);
+    }
+
+    private void EnsureWrapSize()
+    {
+        if (Grid.ItemsPanelRoot is not ItemsWrapGrid wrap) return;
+        double cellW = _cardWidth + 14, cellH = Math.Round(_cardWidth * 1.5) + 2 + 6 + 62 + 18;
+        if (wrap.ItemWidth != cellW) wrap.ItemWidth = cellW;
+        if (wrap.ItemHeight != cellH) wrap.ItemHeight = cellH;
+    }
+
+    private void ApplyCardWidth(GridViewItem container)
+    {
+        EnsureWrapSize();
+        if (container.ContentTemplateRoot is not StackPanel card) return;
+        card.Width = _cardWidth;
+        if (card.Children.FirstOrDefault() is Microsoft.UI.Xaml.Controls.Grid art) art.Height = Math.Round(_cardWidth * 1.5);
+    }
+
+    private void Grid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not GridViewItem container) return;
+        ApplyCardWidth(container);
+        // Keyboard focus lands on the container: give it the full title too, not just pointer hover on the card.
+        if (args.Item is ItemViewModel vm)
+        {
+            ToolTipService.SetToolTip(container, vm.Title);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(container, vm.AccessibleName);
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -147,6 +199,7 @@ public sealed partial class LibraryPage : Page
         LoadError.IsOpen = false;
         bool filtered = filter != null && !_args.IsFavorites || genre != null;
         CountText.Text = "";
+        HeaderClearFilters.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
         // Each reload gets a generation; answers from an earlier filter/sort never touch the current view.
         int generation = ++_generation;
         bool Current() => generation == _generation;

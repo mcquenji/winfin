@@ -70,6 +70,8 @@ public sealed partial class PlayerPage : Page
     private CancellationTokenSource? _toastCts;
     private int _flyoutsOpen;
     private bool _overlayKeyboardFocus;
+    /// <summary>The pointer rests on the top or bottom bar: the controls stay up until it leaves.</summary>
+    private bool _pointerOverControls;
     private bool? _shownPaused;
     private bool _compact;
     private bool _tiny;
@@ -103,8 +105,8 @@ public sealed partial class PlayerPage : Page
                 it.Click += (_, _) => action();
                 menu.Items.Add(it);
             }
-            Item("Back 10 seconds", "\uED3C", "J / ←", () => SeekRelative(-10));
-            Item("Forward 30 seconds", "\uED3D", "L / →", () => SeekRelative(30));
+            Item("Back 10 seconds", "\uED3C", "", () => SeekRelative(-10));
+            Item("Forward 30 seconds", "\uED3D", "", () => SeekRelative(30));
             Item("Previous episode", "\uE892", "P", () => _ = PlayNeighbourAsync(_prev), _prev != null);
             Item("Next episode", "\uE893", "N", () => _ = PlayNeighbourAsync(_next), _next != null);
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -139,6 +141,11 @@ public sealed partial class PlayerPage : Page
             if (_overlayKeyboardFocus) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
         };
         Overlay.LostFocus += (_, _) => _overlayKeyboardFocus = false;
+        foreach (var bar in new FrameworkElement[] { BottomBar, TopBar })
+        {
+            bar.PointerEntered += (_, _) => _pointerOverControls = true;
+            bar.PointerExited += (_, _) => { _pointerOverControls = false; _lastPointerMove = DateTime.UtcNow; };
+        }
         Popups.Themed(VolumeFlyout);
         Popups.Themed(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
@@ -737,7 +744,7 @@ public sealed partial class PlayerPage : Page
         }
 
         // Auto-hide controls + cursor.
-        bool shouldHide = !KeepControls && !mpv.Paused && _fileLoaded && _flyoutsOpen == 0 && !_dragging && !_overlayKeyboardFocus
+        bool shouldHide = !KeepControls && !mpv.Paused && _fileLoaded && _flyoutsOpen == 0 && !_dragging && !_overlayKeyboardFocus && !_pointerOverControls
                           && DateTime.UtcNow - _lastPointerMove > TimeSpan.FromSeconds(3) && UpNextCard.Visibility != Visibility.Visible;
         SetControlsVisible(!shouldHide);
     }
@@ -1129,6 +1136,8 @@ public sealed partial class PlayerPage : Page
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         var subs = _tracks.Where(t => t.Type == "sub").ToList();
         var menu = NewMenu(SubsButton);
+        // Section label: which choice the radio items below make (the secondary track is its own submenu).
+        menu.Items.Add(new MenuFlyoutItem { Text = "Subtitle track", IsEnabled = false, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
 
         var off = new RadioMenuFlyoutItem { Text = "Off", GroupName = "sub", IsChecked = !subs.Any(s => s.Selected && s.Id.ToString() == _mpv.Sid) };
         off.Click += (_, _) => SelectSubtitle(null);
@@ -1305,7 +1314,7 @@ public sealed partial class PlayerPage : Page
     {
         if (_mpv == null) return;
         _subOptionsInit = true;
-        SubDelayText.Text = FormattableString.Invariant($"Delay: {_mpv.SubDelay:+0.0;-0.0;0.0} s");
+        SubDelayText.Text = DelayLabel(_mpv.SubDelay);
         SubScaleSlider.Value = _mpv.GetDouble("sub-scale") ?? 1;
         SubPosSlider.Value = 100 - _userSubPos;
         var ov = _mpv.GetString("sub-ass-override") ?? "scale";
@@ -1314,13 +1323,16 @@ public sealed partial class PlayerPage : Page
         _subOptionsInit = false;
     }
 
+    private static string DelayLabel(double v) => v == 0 ? "Timing: in sync with the file"
+        : v < 0 ? FormattableString.Invariant($"Timing: {-v:0.0} s earlier") : FormattableString.Invariant($"Timing: {v:0.0} s later");
+
     private void SubDelay_Click(object sender, RoutedEventArgs e)
     {
         if (_mpv == null || sender is not Button { Tag: string tag }) return;
         double d = double.Parse(tag, CultureInfo.InvariantCulture);
         double v = d == 0 ? 0 : Math.Round(_mpv.SubDelay + d, 2);
         _mpv.SetProperty("sub-delay", v);
-        SubDelayText.Text = FormattableString.Invariant($"Delay: {v:+0.0;-0.0;0.0} s");
+        SubDelayText.Text = DelayLabel(v);
     }
 
     private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e)

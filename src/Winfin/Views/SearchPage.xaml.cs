@@ -30,6 +30,13 @@ public sealed partial class SearchPage : Page
     /// <summary>One slot per group, in a stable order while results stream in.</summary>
     private readonly Dictionary<Group, StackPanel> _slots = new();
     private readonly Dictionary<Group, int> _bestScore = new();
+    private readonly Dictionary<Group, int> _counts = new();
+
+    private void UpdateSummary()
+    {
+        int total = _counts.Values.Sum();
+        SummaryText.Text = total == 0 ? "" : total == 1 ? "1 result" : $"{total:N0} results";
+    }
 
     public SearchPage() => InitializeComponent();
 
@@ -55,6 +62,7 @@ public sealed partial class SearchPage : Page
         Sections.Children.Clear();
         _slots.Clear();
         _bestScore.Clear();
+        _counts.Clear();
         EmptyText.Visibility = Visibility.Collapsed;
         AllFailed.Visibility = Visibility.Collapsed;
         Busy.IsActive = true;
@@ -91,14 +99,11 @@ public sealed partial class SearchPage : Page
         }
         else
         {
-            // Strongest title match first (stable for ties, so the usual order otherwise holds).
-            var ordered = Groups.Where(g => _slots[g].Children.Count > 0).OrderBy(g => _bestScore.GetValueOrDefault(g, 9)).ToList();
-            Sections.Children.Clear();
-            foreach (var g in ordered) Sections.Children.Add(_slots[g]);
-            SummaryText.Text = total == 0 ? "" : total == 1 ? "1 result" : $"{total:N0} results";
-            EmptyTitle.Text = $"No results for “{query}”";
-            EmptyText.Visibility = total == 0 && failed == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Announce(total == 0 && failed == 0 ? EmptyTitle.Text : SummaryText.Text);
+            // Groups keep their fixed slots (Movies, Shows, Episodes, ...): nothing moves once someone starts scanning.
+            UpdateSummary();
+            EmptyTitle.Text = "No matches";
+            EmptyText.Visibility = _counts.Values.Sum() == 0 && failed == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Announce(EmptyText.Visibility == Visibility.Visible ? $"No matches for {query}" : SummaryText.Text);
         }
         App.DevReady("search");
     }
@@ -113,12 +118,14 @@ public sealed partial class SearchPage : Page
             if (ct.IsCancellationRequested) return 0;
             slot.Children.Clear();
             var items = Rank(res.Items, query);
+            int count = Math.Max(res.TotalRecordCount, items.Count);
+            _counts[g] = count;
             if (items.Count > 0)
             {
                 _bestScore[g] = Score(items[0], query);
-                BuildGroup(slot, g, items, Math.Max(res.TotalRecordCount, items.Count), query);
+                BuildGroup(slot, g, items, count, query);
             }
-            return Math.Max(res.TotalRecordCount, items.Count);
+            return count;
         }
         catch (OperationCanceledException) { return 0; }
         catch (Exception ex)
@@ -138,7 +145,7 @@ public sealed partial class SearchPage : Page
             retry.Click += async (_, _) =>
             {
                 retry.IsEnabled = false;
-                await LoadGroupAsync(g, query, _cts?.Token ?? default);
+                if (await LoadGroupAsync(g, query, _cts?.Token ?? default) is int) UpdateSummary();
             };
             bar.ActionButton = retry;
             slot.Children.Add(bar);
@@ -212,25 +219,37 @@ public sealed partial class SearchPage : Page
             };
             AutomationProperties.SetName(toggle, $"Show all {total} {g.Title.ToLowerInvariant()}");
             bool expanded = false;
+            void SetLabel(string text)
+            {
+                label.Text = text;
+                AutomationProperties.SetName(toggle, $"{text}: {g.Title.ToLowerInvariant()}");
+            }
             toggle.Click += async (_, _) =>
             {
-                expanded = !expanded;
-                if (expanded && all.Count < total)
+                if (!expanded && all.Count < total)
                 {
                     // The first request is capped; fetch the rest when someone actually wants all of them.
                     toggle.IsEnabled = false;
-                    label.Text = "Loading…";
+                    SetLabel("Loading…");
                     try
                     {
                         var more = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery { SearchTerm = query, IncludeItemTypes = g.Types, StartIndex = all.Count, Limit = total - all.Count });
                         all.AddRange(more.Items.Select(x => new ItemViewModel(x, landscapeSeriesArt: g.Landscape, episodeTitleFirst: true)));
                     }
-                    catch (Exception ex) { Log.Warn("Loading more results failed: " + ex.Message); }
+                    catch (Exception ex)
+                    {
+                        // Keep what's shown; the same button becomes the retry.
+                        Log.Warn("Loading more results failed: " + ex.Message);
+                        toggle.IsEnabled = true;
+                        SetLabel("Couldn't load the rest. Try again");
+                        return;
+                    }
                     toggle.IsEnabled = true;
                 }
+                expanded = !expanded;
                 grid.ItemsSource = expanded ? all : all.Take(collapsed).ToList();
-                label.Text = expanded ? "Show fewer" : $"Show all {total:N0}";
-                chevron.Glyph = expanded ? "" : "";
+                SetLabel(expanded ? "Show fewer" : $"Show all {total:N0}");
+                chevron.Glyph = expanded ? "\uE70E" : "\uE70D";
             };
             Grid.SetColumn(toggle, 2);
             header.Children.Add(toggle);

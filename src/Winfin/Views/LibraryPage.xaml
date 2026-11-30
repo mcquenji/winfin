@@ -17,6 +17,13 @@
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" Margin="0,4,0,0">
             <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="HeaderClearFilters" Style="{StaticResource SubtleButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,0,-2" Visibility="Collapsed"
+                    Click="ClearFilters_Click" AutomationProperties.Name="Clear filters">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE894;" FontSize="12" />
+                    <TextBlock Text="Clear filters" />
+                </StackPanel>
+            </Button>
         </StackPanel>
 
         <!-- Toolbar: sort (with its direction) first, then filters. Wraps onto a second line in narrow windows. -->

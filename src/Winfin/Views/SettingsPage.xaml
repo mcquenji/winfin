@@ -42,7 +42,14 @@
     <!-- Fixed header: title and section shortcuts stay reachable while the long page scrolls. -->
     <StackPanel Margin="36,24,36,6" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="4">
         <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,0" AutomationProperties.HeadingLevel="Level1" />
-        <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" Margin="-10,0,0,0">
+        <ComboBox x:Name="SectionPicker" Visibility="Collapsed" MinWidth="200" AutomationProperties.Name="Settings section" SelectionChanged="SectionPicker_SelectionChanged">
+            <ComboBoxItem Content="Languages" Tag="Languages" />
+            <ComboBoxItem Content="Subtitles" Tag="Subtitles" />
+            <ComboBoxItem Content="Downloads" Tag="Downloads" />
+            <ComboBoxItem Content="Playback" Tag="Playback" />
+            <ComboBoxItem Content="App" Tag="App" />
+        </ComboBox>
+        <ScrollViewer x:Name="JumpLinksHost" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" Margin="-10,0,0,0">
             <StackPanel x:Name="JumpLinks" Orientation="Horizontal" Spacing="4" AutomationProperties.Name="Settings sections">
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Languages" Tag="Languages" Click="Jump_Click" />
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Subtitles" Tag="Subtitles" Click="Jump_Click" />
@@ -87,28 +94,31 @@
 
             <!-- ============================== Subtitle track selection -->
             <TextBlock x:Name="SubtitlesHeader" Text="Subtitle track selection" Style="{StaticResource GroupHeader}" />
-                    <tk:SettingsCard Header="When to show subtitles" Description="“Based on my subtitle languages”: full subtitles when the audio isn't in one of them (say, Japanese audio); only signs and forced lines when it is (say, English audio).">
+                    <tk:SettingsCard x:Name="SubModeCard" Header="When to show subtitles">
                         <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xED1E;" /></tk:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="SubModeBox" MinWidth="280" SelectionChanged="Setting_Changed">
-                            <ComboBoxItem Content="Based on my subtitle languages" Tag="Smart" />
+                            <ComboBoxItem Content="Match the audio language" Tag="Smart" />
                             <ComboBoxItem Content="Always" Tag="Always" />
                             <ComboBoxItem Content="Only forced / signs &amp; songs" Tag="OnlyForced" />
                             <ComboBoxItem Content="Follow the file's default" Tag="FileDefault" />
                             <ComboBoxItem Content="Off" Tag="Off" />
                         </ComboBox>
                     </tk:SettingsCard>
-                    <tk:SettingsCard Header="Prefer full subtitles over signs &amp; songs" Description="Pick the dialogue track instead of a Signs/Songs or forced track when subtitles are shown.">
-                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8BD;" /></tk:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="PreferFullToggle" Toggled="Setting_Changed" />
-                    </tk:SettingsCard>
-                    <tk:SettingsCard Header="Prefer styled subtitles (ASS/SSA)" Description="Pick typeset ASS tracks over plain SRT or bitmap subtitles when there's a choice.">
-                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;" /></tk:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="PreferStyledToggle" Toggled="Setting_Changed" />
-                    </tk:SettingsCard>
-                    <tk:SettingsCard Header="Avoid SDH / hearing-impaired tracks" Description="Prefer regular subtitles over SDH/CC when both exist.">
-                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F3;" /></tk:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="AvoidSdhToggle" Toggled="Setting_Changed" />
-                    </tk:SettingsCard>
+                    <!-- Which track wins when a file has several: tucked into one expander, most people never need it. -->
+                    <tk:SettingsExpander Header="Track preferences" Description="Which subtitle track to pick when a file has several.">
+                        <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8BD;" /></tk:SettingsExpander.HeaderIcon>
+                        <tk:SettingsExpander.Items>
+                            <tk:SettingsCard Header="Prefer full subtitles over signs &amp; songs" Description="Pick the dialogue track instead of a Signs/Songs or forced track when subtitles are shown.">
+                                <ToggleSwitch x:Name="PreferFullToggle" Toggled="Setting_Changed" />
+                            </tk:SettingsCard>
+                            <tk:SettingsCard Header="Prefer styled subtitles (ASS/SSA)" Description="Pick typeset ASS tracks over plain SRT or bitmap subtitles.">
+                                <ToggleSwitch x:Name="PreferStyledToggle" Toggled="Setting_Changed" />
+                            </tk:SettingsCard>
+                            <tk:SettingsCard Header="Avoid SDH / hearing-impaired tracks" Description="Prefer regular subtitles over SDH/CC when both exist.">
+                                <ToggleSwitch x:Name="AvoidSdhToggle" Toggled="Setting_Changed" />
+                            </tk:SettingsCard>
+                        </tk:SettingsExpander.Items>
+                    </tk:SettingsExpander>
                     <tk:SettingsCard Header="Remember track choices per series" Description="If you switch audio or subtitles during an episode, the next episodes use the same choice.">
                         <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81C;" /></tk:SettingsCard.HeaderIcon>
                         <StackPanel Orientation="Horizontal" Spacing="12">

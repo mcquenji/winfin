@@ -74,6 +74,7 @@
                             </Button>
                         </StackPanel>
 
+                        <TextBlock x:Name="PlayTargetText" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,-2,0,0" />
                         <TextBlock x:Name="TaglineText" FontStyle="Italic" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0" />
                         <StackPanel Spacing="2">
                             <TextBlock x:Name="OverviewText" TextWrapping="Wrap" MaxLines="4" TextTrimming="WordEllipsis" MaxWidth="820" HorizontalAlignment="Left"
@@ -125,11 +126,6 @@
                         <ListView x:Name="ChildrenList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
                     </StackPanel>
 
-                    <!-- Media info -->
-                    <Expander x:Name="MediaInfo" Header="Media info" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,28,0,0" Visibility="Collapsed">
-                        <StackPanel x:Name="MediaInfoPanel" Spacing="12" />
-                    </Expander>
-
                     <StackPanel x:Name="CastSection" Visibility="Collapsed">
                         <ListView x:Name="CastList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PersonCardTemplate}" ItemClick="Person_Click"
                                   AutomationProperties.Name="Cast and crew" />
@@ -139,6 +135,12 @@
                         <ListView x:Name="SimilarList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click"
                                   AutomationProperties.Name="More like this" />
                     </StackPanel>
+
+                    <!-- Media info -->
+                    <Expander x:Name="MediaInfo" Header="Media info" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,32,0,0" Visibility="Collapsed">
+                        <StackPanel x:Name="MediaInfoPanel" Spacing="12" />
+                    </Expander>
+
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

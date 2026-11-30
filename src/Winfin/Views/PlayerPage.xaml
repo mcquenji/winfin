@@ -19,9 +19,17 @@
             <!-- Opened from the subtitle menu ("Subtitle options…"), anchored to the subtitles button. -->
             <Flyout x:Key="SubOptionsFlyout" x:Name="SubOptionsFlyout" Placement="Top" Opened="SubOptions_Opened">
                 <StackPanel Width="300" Spacing="12">
-                    <TextBlock Text="Subtitle options" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel Spacing="0">
+                        <TextBlock Text="Subtitle options" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="For this video only. Defaults are in Settings." Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
                     <StackPanel Spacing="4">
-                        <TextBlock x:Name="SubDelayText" Text="Delay: 0.0 s" />
+                        <TextBlock x:Name="SubDelayText" Text="Timing: in sync with the file" />
+                        <Grid>
+                            <TextBlock Text="← Earlier" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Later →" HorizontalAlignment="Right" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Button Content="−0.5" Click="SubDelay_Click" Tag="-0.5" AutomationProperties.Name="Show subtitles 0.5 seconds earlier" />
                             <Button Content="−0.1" Click="SubDelay_Click" Tag="-0.1" AutomationProperties.Name="Show subtitles 0.1 seconds earlier" />
@@ -68,7 +76,7 @@
             </Grid.RowDefinitions>
 
             <!-- Top bar -->
-            <Grid Padding="16,14,16,48" IsHitTestVisible="True">
+            <Grid x:Name="TopBar" Padding="16,14,16,48" IsHitTestVisible="True">
                 <Grid.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#B0000000" />

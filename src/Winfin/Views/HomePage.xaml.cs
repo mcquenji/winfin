@@ -21,9 +21,7 @@ public sealed partial class HomePage : Page
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
-        var hour = DateTime.Now.Hour;
-        var greet = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-        Greeting.Text = $"{greet}, {App.Settings.Current.UserName}";
+        Greeting.Text = "Home";
         // Refresh resume/next-up when coming back (e.g. after watching), but not on every tiny navigation.
         if (e.NavigationMode != NavigationMode.Back || DateTime.UtcNow - _loadedAt > TimeSpan.FromSeconds(5))
             await LoadAsync();
@@ -66,8 +64,18 @@ public sealed partial class HomePage : Page
             LoadShelf("nextup", "Next up", async () => (await App.Client.GetNextUpAsync(20)).Items, landscape: true, play: true, order: 1),
         };
         List<BaseItemDto> views = [];
-        try { views = (await App.Client.GetUserViewsAsync()).Items; }
-        catch (Exception ex) { failures++; Log.Warn("Home libraries failed: " + ex.Message); }
+        try
+        {
+            views = (await App.Client.GetUserViewsAsync()).Items;
+            ClearFailure("libraries");
+        }
+        catch (Exception ex)
+        {
+            // Without the library list there are no "recently added" shelves: say so instead of silently dropping them.
+            failures++;
+            Log.Warn("Home libraries failed: " + ex.Message);
+            ShowFailure("libraries", "Recently added titles", 2);
+        }
         int order = 2;
         foreach (var view in views.Where(v => v.CollectionType is "movies" or "tvshows" or "homevideos" or "musicvideos" or "boxsets" or null))
         {
@@ -154,7 +162,8 @@ public sealed partial class HomePage : Page
             ItemsSource = collection,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, title);
-        list.ItemClick += play ? Navigator.OnPlayItemClick : Navigator.OnItemClick;
+        // Play rows: the artwork button plays, the rest of the card opens details.
+        list.ItemClick += Navigator.OnItemClick;
         Navigator.AttachContextMenu(list);
         // "See all" keeps the shelf's context: newest additions first.
         section.Children.Add(Shelf.Header(title, list, library != null ? () => App.Window.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(library, newestFirst: true)) : null));

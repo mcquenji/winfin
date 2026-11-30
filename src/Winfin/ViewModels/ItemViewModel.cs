@@ -28,6 +28,8 @@ public sealed partial class ItemViewModel : ObservableObject
     /// <summary>Marks the episode that the current page is about (shown highlighted in "More episodes").</summary>
     public bool IsCurrent { get; init; }
     public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The current episode's row is a compact "you are here" marker: its synopsis is already in the hero.</summary>
+    public Visibility OverviewVisibility => IsCurrent || string.IsNullOrWhiteSpace(Item.Overview) ? Visibility.Collapsed : Visibility.Visible;
     public Brush? CurrentBackground => IsCurrent ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] : null;
 
     public string AccessibleName

@@ -59,7 +59,7 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
-        SettingsScroller.SizeChanged += (_, e) => SettingsHost.Width = e.NewSize.Width;
+        SettingsScroller.SizeChanged += (_, e) => { SettingsHost.Width = e.NewSize.Width; UpdateSectionNav(Math.Min(1000, e.NewSize.Width - 72)); };
         AudioLangList.ItemsSource = _audio;
         SubLangList.ItemsSource = _subs;
         ProviderOrderList.ItemsSource = _providers;
@@ -161,6 +161,7 @@ public sealed partial class SettingsPage : Page
         static string Summary(IEnumerable<OrderedRow> rows) => string.Join(", ", rows.Select(r => r.Label));
         AudioLangExpander.Description = _audio.Count > 0 ? $"{Summary(_audio)}. The first one the file has is picked." : "No preference: the file's default audio track is used.";
         SubLangExpander.Description = _subs.Count > 0 ? $"{Summary(_subs)}. Also used for automatic subtitle downloads." : "No preference.";
+        UpdateSubModeDescription();
     }
 
     private FrameworkElement? SectionHeader(string? tag) => tag switch
@@ -185,6 +186,41 @@ public sealed partial class SettingsPage : Page
         first?.Focus(FocusState.Keyboard);
     }
 
+    private bool _syncingPicker;
+
+    private void SectionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingPicker && SectionPicker.SelectedItem is ComboBoxItem { Tag: string tag }) JumpTo(tag, moveFocus: false);
+    }
+
+    /// <summary>Section links when they fit on one line, a compact picker when they don't.</summary>
+    private void UpdateSectionNav(double width)
+    {
+        JumpLinks.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        bool fits = JumpLinks.DesiredSize.Width <= width + 10;
+        JumpLinksHost.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+        SectionPicker.Visibility = fits ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Describes the selected subtitle mode with the user's own languages, so the outcome is predictable.</summary>
+    private void UpdateSubModeDescription()
+    {
+        // SelectionChanged can fire while the page is still being built.
+        if (SubModeCard == null || SubModeBox == null) return;
+        var langs = _subs.Select(r => r.Label).ToList();
+        string list = langs.Count switch { 0 => "", 1 => langs[0], _ => string.Join(", ", langs.Take(langs.Count - 1)) + " or " + langs[^1] };
+        SubModeCard.Description = TagOf(SubModeBox) switch
+        {
+            "Smart" when langs.Count > 0 => $"Audio in {list}: only signs and forced lines. Any other audio (say, Japanese): full subtitles.",
+            "Smart" => "Add subtitle languages above to decide when full subtitles turn on.",
+            "Always" => "Full subtitles whenever there's a track in one of your subtitle languages.",
+            "OnlyForced" => "Only signs, songs and forced lines (translations of on-screen text).",
+            "FileDefault" => "Whatever the file marks as its default subtitle track.",
+            "Off" => "No subtitles unless you turn them on in the player.",
+            _ => "",
+        };
+    }
+
     private void Jump_Click(object sender, RoutedEventArgs e)
     {
         var tag = (sender as FrameworkElement)?.Tag as string;
@@ -206,10 +242,16 @@ public sealed partial class SettingsPage : Page
         foreach (var b in JumpLinks.Children.OfType<Button>())
         {
             bool on = (string)b.Tag == current;
-            b.Foreground = (Brush)Application.Current.Resources[on ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"];
             b.FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            // An underline marks the current section, not just color and weight.
+            b.BorderBrush = on ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] : null;
+            b.BorderThickness = new Thickness(0, 0, 0, on ? 2 : 0);
+            b.CornerRadius = new CornerRadius(4, 4, 0, 0);
             AutomationProperties.SetItemStatus(b, on ? "Current section" : "");
         }
+        _syncingPicker = true;
+        SectionPicker.SelectedItem = SectionPicker.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
+        _syncingPicker = false;
     }
 
     private static void Fill(ObservableCollection<OrderedRow> target, IEnumerable<(string key, string label)> rows, bool removable)
@@ -233,6 +275,7 @@ public sealed partial class SettingsPage : Page
 
     private void Setting_Changed(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, SubModeBox)) UpdateSubModeDescription();
         if (_loading) return;
         S.SubtitleMode = Enum.Parse<SubtitleMode>(TagOf(SubModeBox));
         S.PreferFullSubtitles = PreferFullToggle.IsOn;

@@ -106,14 +106,19 @@ public sealed partial class LoginPage : Page
         }
         HideError();
         SetBusy(true, connectLabel: "Connecting…");
+        var cts = _connectCts = new CancellationTokenSource();
+        ConnectCancel.Visibility = Visibility.Visible;
         try
         {
-            var (uri, info) = await App.Client.ResolveServerAsync(ServerBox.Text);
+            var (uri, info) = await App.Client.ResolveServerAsync(ServerBox.Text, cts.Token);
             _server = info;
             _serverUri = uri;
             App.Client.Configure(uri, null, null);
             HeadingText.Text = "Sign in";
-            SubtitleText.Text = $"{info.ServerName} · {uri.Host}";
+            // Name plus the full address (custom port or path included), so it's clear which server this is.
+            var address = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+            address += uri.AbsolutePath.TrimEnd('/');
+            SubtitleText.Text = $"{info.ServerName} · {address}";
             ChangeServerLink.Content = "Use a different server";
             ServerStep.Visibility = Visibility.Collapsed;
             LoginStep.Visibility = Visibility.Visible;
@@ -124,6 +129,10 @@ public sealed partial class LoginPage : Page
             (string.IsNullOrEmpty(UserBox.Text) ? (Control)UserBox : PasswordBox).Focus(FocusState.Programmatic);
             App.DevReady("login-signin");
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            ServerBox.Focus(FocusState.Programmatic);
+        }
         catch (Exception ex)
         {
             Log.Warn("Connect failed: " + ex.Message);
@@ -131,8 +140,17 @@ public sealed partial class LoginPage : Page
             ServerBox.Focus(FocusState.Programmatic);
             ServerBox.SelectAll();
         }
-        finally { SetBusy(false); }
+        finally
+        {
+            ConnectCancel.Visibility = Visibility.Collapsed;
+            SetBusy(false);
+        }
     }
+
+    private CancellationTokenSource? _connectCts;
+
+    /// <summary>Trying https, http and port 8096 can take a while on a wrong address: let people stop and fix it.</summary>
+    private void ConnectCancel_Click(object sender, RoutedEventArgs e) => _connectCts?.Cancel();
 
     private void ChangeServer_Click(object sender, RoutedEventArgs e)
     {

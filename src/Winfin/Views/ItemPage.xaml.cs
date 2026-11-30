@@ -72,7 +72,8 @@ public sealed partial class ItemPage : Page
                 // Nothing to show: replace the page with an explanation instead of an empty hero with live buttons.
                 PageContent.Opacity = 0;
                 PageContent.IsHitTestVisible = false;
-                bool gone = ex is JellyfinException { Status: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest };
+                // Only a definite "not found" means the title is gone; anything else might work on retry.
+                bool gone = ex is JellyfinException { Status: System.Net.HttpStatusCode.NotFound };
                 ErrorTitle.Text = gone ? "This title is no longer available" : "Couldn't load this title";
                 ErrorText.Text = gone ? "It was removed from your Jellyfin server or moved to another library."
                                       : "Check your connection to the server and try again.";
@@ -130,13 +131,13 @@ public sealed partial class ItemPage : Page
         ParentLink.Visibility = Visibility.Collapsed;
         if (item.IsEpisode)
         {
-            ParentLink.Content = $"{item.SeriesName} · {ItemViewModel.EpisodeCode(item)}";
+            ParentLink.Content = ParentLinkContent(item.SeriesName ?? "", ItemViewModel.EpisodeCode(item));
             ParentLink.Tag = item.SeriesId;
             ParentLink.Visibility = Visibility.Visible;
         }
         else if (item.IsSeason)
         {
-            ParentLink.Content = item.SeriesName;
+            ParentLink.Content = ParentLinkContent(item.SeriesName ?? "", null);
             ParentLink.Tag = item.SeriesId;
             ParentLink.Visibility = Visibility.Visible;
         }
@@ -195,11 +196,29 @@ public sealed partial class ItemPage : Page
             AutomationProperties.SetName(PlayButton, PlayText.Text);
             return;
         }
+        if (_noEpisodes && t == null)
+        {
+            PlayButton.IsEnabled = false;
+            RestartButton.Visibility = Visibility.Collapsed;
+            PlayText.Text = "No episodes yet";
+            PlayTargetText.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetName(PlayButton, PlayText.Text);
+            return;
+        }
         PlayButton.IsEnabled = t != null || _item?.IsSeries == true || _item?.IsSeason == true || _item?.Type == "BoxSet";
         RestartButton.Visibility = pos > 0 ? Visibility.Visible : Visibility.Collapsed;
-        string suffix = t != null && t != _item && t.IsEpisode ? " " + ItemViewModel.EpisodeCode(t) : "";
-        PlayText.Text = pos > 0 ? $"Resume{suffix} ({FormatTime(TimeSpan.FromTicks(pos))})" : $"Play{suffix}";
-        AutomationProperties.SetName(PlayButton, PlayText.Text);
+        bool otherEpisode = t != null && t != _item && t.IsEpisode;
+        string code = otherEpisode ? " " + ItemViewModel.EpisodeCode(t!) : "";
+        PlayText.Text = pos > 0 ? $"Resume{code}" : $"Play{code}";
+        // Which episode, and where it picks up, spelled out next to the button.
+        if (otherEpisode)
+        {
+            var left = t!.RunTimeTicks is long total && pos > 0 ? $" · {ItemViewModel.FormatRuntime(TimeSpan.FromTicks(total - pos))} left" : "";
+            PlayTargetText.Text = $"{t.Name}{left}";
+            PlayTargetText.Visibility = Visibility.Visible;
+        }
+        else PlayTargetText.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetName(PlayButton, otherEpisode ? $"{PlayText.Text}, {PlayTargetText.Text}" : pos > 0 ? $"Resume from {FormatTime(TimeSpan.FromTicks(pos))}" : PlayText.Text);
     }
 
     private void UpdateToggleLabels()
@@ -316,7 +335,26 @@ public sealed partial class ItemPage : Page
     {
         // A tall, immersive hero on big windows, but the overview and episodes still start above the fold.
         // Episodes get a shorter hero so the season's other episodes come into view sooner.
-        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(e.NewSize.Height * 0.42, 320, 480) : Math.Clamp(e.NewSize.Height * 0.58, 380, 620);
+        Hero.MinHeight = HeroHeight(e.NewSize.Height);
+    }
+
+    /// <summary>Movies get the tallest hero; series and episodes less, so their episode list starts sooner.</summary>
+    private double HeroHeight(double pageHeight) => _item switch
+    {
+        { IsEpisode: true } => Math.Clamp(pageHeight * 0.42, 320, 480),
+        { IsSeries: true } or { IsSeason: true } => Math.Clamp(pageHeight * 0.5, 360, 540),
+        _ => Math.Clamp(pageHeight * 0.58, 380, 620),
+    };
+
+    /// <summary>"Series name ›" in primary text (readable on any artwork) with the episode code beside it.</summary>
+    private static StackPanel ParentLinkContent(string series, string? code)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        sp.Children.Add(new TextBlock { Text = series, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] });
+        sp.Children.Add(new FontIcon { Glyph = "\uE76C", FontSize = 11, Margin = new Thickness(-2, 2, 0, 0), Foreground = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] });
+        if (!string.IsNullOrEmpty(code))
+            sp.Children.Add(new TextBlock { Text = code, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        return sp;
     }
 
     private async Task LoadRelatedAsync(BaseItemDto item, bool refresh)
@@ -383,10 +421,24 @@ public sealed partial class ItemPage : Page
         catch { }
     }
 
+    private bool _noEpisodes;
+
     private async Task ResolvePlayTargetAsync(Task<BaseItemDto?> nextUpTask, BaseItemDto series)
     {
         try { _playTarget = await nextUpTask; }
         catch (Exception ex) { Log.Warn("Next up failed: " + ex.Message); _playTarget = null; }
+        if (_playTarget == null)
+        {
+            // Nothing in progress or up next (new or finished show): start at the first unwatched episode, so the
+            // button can say which one, or say there is nothing to play.
+            try
+            {
+                var eps = (await App.Client.GetEpisodesAsync(series.Id)).Items;
+                _playTarget = eps.FirstOrDefault(e => e.UserData?.Played != true) ?? eps.FirstOrDefault();
+                _noEpisodes = eps.Count == 0;
+            }
+            catch (Exception ex) { Log.Warn("Episode list for play target failed: " + ex.Message); }
+        }
         if (_item?.Id != series.Id) return;
         _playTargetLoading = false;
         UpdatePlayButton();
@@ -428,7 +480,7 @@ public sealed partial class ItemPage : Page
     {
         EpisodesSection.Visibility = Visibility.Visible;
         EpisodesHeader.Text = "Episodes";
-        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(ActualHeight * 0.42, 320, 480) : Math.Clamp(ActualHeight * 0.58, 380, 620);
+        Hero.MinHeight = HeroHeight(ActualHeight);
     }
 
     private int FillSeasonPicker(string? selectSeasonId)
@@ -592,7 +644,8 @@ public sealed partial class ItemPage : Page
     {
         // The row opens the episode; the play button on its thumbnail starts it.
         if (e.ClickedItem is not ItemViewModel vm) return;
-        if (vm.IsCurrent) Navigator.Play(vm.Item); // you're already on its page: the row plays it
+        // The current episode's row is a "you are here" marker: it takes you back up to its details.
+        if (vm.IsCurrent) Scroller.ChangeView(null, 0, null);
         else Navigator.OpenItem(vm.Item);
     }
 

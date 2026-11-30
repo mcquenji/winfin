@@ -58,7 +58,6 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
 
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         header.Children.Add(_language);
-        header.Children.Add(_search);
 
         var name = item.IsEpisode ? $"{item.SeriesName} {ViewModels.ItemViewModel.EpisodeCode(item)} · {item.Name}" : item.Name;
         // Fits the window: never wider than the viewport allows, never taller than it can scroll.
@@ -120,6 +119,7 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         var langName = LanguageName(lang);
         _results.Items.Clear();
         IsPrimaryButtonEnabled = false;
+        SetDownloadAvailable(true);
         _empty.Visibility = Visibility.Collapsed;
         _info.IsOpen = false;
         _progress.Visibility = Visibility.Visible;
@@ -166,10 +166,11 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
             if (all.Count > 0 && all[0].HashMatch) _results.SelectedIndex = 0;
             int providers = groups.Count(g => g.Results.Count > 0);
             SetStatus(all.Count == 0 ? "" : $"{all.Count} {langName} result{(all.Count == 1 ? "" : "s")} from {providers} provider{(providers == 1 ? "" : "s")}, best matches first. Pick one to download.");
+            if (all.Count > 0) Announce(_status.Text);
             if (all.Count == 0)
                 ShowEmpty("", $"No {langName} subtitles found",
                     InPlayer ? "Try another language. More providers can be turned on in Settings → Subtitle downloads."
-                             : "Try another language, or turn on more providers in Settings.", chooseLanguage: true, settings: true);
+                             : "Try another language, or turn on more providers in Settings.", settings: true);
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -184,6 +185,13 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         }
     }
 
+    /// <summary>Download only appears when there are results to pick from; otherwise Close is the only action.</summary>
+    private void SetDownloadAvailable(bool available)
+    {
+        PrimaryButtonText = available ? "Download" : "";
+        CloseButtonText = available ? "Cancel" : "Close";
+    }
+
     private void SetStatus(string text)
     {
         _status.Text = text;
@@ -192,6 +200,8 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
 
     private void ShowEmpty(string glyph, string title, string body, bool retry = false, bool chooseLanguage = false, bool settings = false)
     {
+        SetDownloadAvailable(false);
+        Announce($"{title}. {body}");
         _emptyIcon.Glyph = glyph;
         _emptyTitle.Text = title;
         _emptyBody.Text = body;
@@ -223,39 +233,34 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         var sp = new StackPanel { Padding = new Thickness(4, 8, 4, 8), Spacing = 3 };
         var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 
-        // Line 1: what it is and how good a match it is.
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        head.Children.Add(new TextBlock { Text = $"{c.LanguageName} · {c.ProviderName}", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        if (c.HashMatch) head.Children.Add(Badge("Exact file match", accent: true));
-        else if (best) head.Children.Add(Badge("Best match", accent: true));
-        if (c.HearingImpaired) head.Children.Add(Badge("SDH"));
-        if (c.Forced) head.Children.Add(Badge("Forced"));
-        if (c.MachineTranslated) head.Children.Add(Badge("Machine translated"));
-        sp.Children.Add(head);
-
-        // Line 2: the release name, which is how people tell versions apart (two lines before it trims).
+        // Line 1: the release name, which is how versions differ (wraps to two lines before trimming). Only a
+        // verified file-hash match earns a badge; ranking alone isn't evidence.
+        if (c.HashMatch) sp.Children.Add(Badge("Exact file match", accent: true));
         sp.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(c.Name) ? "(unnamed)" : c.Name,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
-        // Line 3: technical details and the uploader's note.
-        var details = new List<string>();
+        // Line 2: where it comes from and what kind of file it is (wraps on narrow dialogs).
+        var details = new List<string> { c.ProviderName, c.LanguageName };
+        if (c.HearingImpaired) details.Add("SDH");
+        if (c.Forced) details.Add("Forced");
+        if (c.MachineTranslated) details.Add("Machine translated");
         if (c.Format != null) details.Add(c.Format.ToUpperInvariant());
         if (c.Downloads is int d) details.Add($"{d:N0} downloads");
         if (c.Rating is double r && r > 0) details.Add($"★ {r:0.0}");
         if (c.Author != null) details.Add("by " + c.Author);
         if (CleanComment(c.Comment) is string comment) details.Add(comment);
-        if (details.Count > 0)
-            sp.Children.Add(new TextBlock { Text = string.Join(" · ", details), Foreground = secondary, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 });
+        sp.Children.Add(new TextBlock { Text = string.Join(" · ", details), Foreground = secondary, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 });
 
         ToolTipService.SetToolTip(sp, c.Name);
         var row = new ListViewItem { Content = sp, Tag = c, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var flags = new List<string>();
-        if (c.HashMatch) flags.Add("exact file match"); else if (best) flags.Add("best match");
+        if (c.HashMatch) flags.Add("exact file match");
         if (c.HearingImpaired) flags.Add("SDH");
         if (c.Forced) flags.Add("forced");
         if (c.MachineTranslated) flags.Add("machine translated");
@@ -264,19 +269,28 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         return row;
     }
 
+    private void Announce(string text)
+    {
+        var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_status)
+                   ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(_status);
+        peer?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, text, "subtitle-search");
+    }
+
     private static Border Badge(string text, bool accent = false) => new()
     {
+        HorizontalAlignment = HorizontalAlignment.Left,
         Padding = new Thickness(6, 1, 6, 2),
         CornerRadius = new CornerRadius(4),
         VerticalAlignment = VerticalAlignment.Center,
-        Background = (Brush)Application.Current.Resources[accent ? "AccentFillColorDefaultBrush" : "ControlFillColorSecondaryBrush"],
+        Background = (Brush)Application.Current.Resources[accent ? "WinfinAccentFillBrush" : "ControlFillColorSecondaryBrush"],
         BorderBrush = accent ? null : (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"],
         BorderThickness = new Thickness(accent ? 0 : 1),
         Child = new TextBlock
         {
             Text = text,
             FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources[accent ? "TextOnAccentFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"],
+            Foreground = (Brush)Application.Current.Resources[accent ? "WinfinOnAccentBrush" : "TextFillColorPrimaryBrush"],
         },
     };
 

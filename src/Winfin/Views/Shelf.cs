@@ -12,7 +12,7 @@ public static class Shelf
 {
     public static Grid Header(string title, ListViewBase list, Action? seeAll = null, string? count = null)
     {
-        var grid = new Grid { Margin = new Thickness(0, 28, 0, 10), ColumnSpacing = 12 };
+        var grid = new Grid { Margin = new Thickness(0, 22, 0, 8), ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

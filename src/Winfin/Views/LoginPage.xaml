@@ -22,7 +22,7 @@
                     <StackPanel Spacing="4">
                         <TextBox x:Name="ServerBox" Header="Server address" PlaceholderText="jellyfin.example.com or 192.168.1.10:8096"
                                  InputScope="Url" KeyDown="ServerBox_KeyDown" TextChanged="Field_TextChanged" />
-                        <TextBlock x:Name="ServerHint" Text="The address you use to open Jellyfin in a browser. https, http and port 8096 are tried automatically."
+                        <TextBlock x:Name="ServerHint" Text="Use the same address you use to open Jellyfin in your browser."
                                    TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <Button x:Name="ConnectButton" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Height="36" Click="Connect_Click">
@@ -32,6 +32,7 @@
                             <TextBlock x:Name="ConnectText" Text="Connect" />
                         </StackPanel>
                     </Button>
+                    <HyperlinkButton x:Name="ConnectCancel" Content="Cancel" HorizontalAlignment="Center" Visibility="Collapsed" Click="ConnectCancel_Click" />
                 </StackPanel>
 
                 <!-- Step 2: credentials -->

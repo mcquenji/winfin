@@ -16,20 +16,20 @@
                 <FontIcon Glyph="&#xE8B2;" FontSize="36" Opacity="0.25" />
                 <Image Source="{x:Bind Poster}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind UnplayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Padding="7,2" CornerRadius="10" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        Margin="6" Padding="7,2" CornerRadius="10" Background="{ThemeResource WinfinAccentFillBrush}"
                         ToolTipService.ToolTip="{x:Bind UnplayedTooltip, Mode=OneWay}">
                     <TextBlock Text="{x:Bind UnplayedBadge, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                               Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource WinfinAccentFillBrush}"
                         ToolTipService.ToolTip="Watched">
-                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <Border Visibility="{x:Bind WatchedSeriesVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource WinfinAccentFillBrush}"
                         ToolTipService.ToolTip="Watched">
-                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="8,0,8,8">
                     <Grid.ColumnDefinitions>
@@ -60,9 +60,9 @@
                 <FontIcon Glyph="&#xE714;" FontSize="36" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource WinfinAccentFillBrush}"
                         ToolTipService.ToolTip="Watched">
-                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="10,0,10,10">
                     <Grid.ColumnDefinitions>
@@ -80,18 +80,15 @@
 
     <!-- Landscape card that starts playback when clicked (continue watching / next up). A play glyph on the artwork
          says what a click does; "More options" opens details and the other actions, also from the keyboard. -->
+    <!-- The artwork is one big play button; the title area opens the episode's details (same split as episode rows). -->
     <DataTemplate x:Key="PlayCardTemplate" x:DataType="vm:ItemViewModel">
-        <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2" ToolTipService.ToolTip="{x:Bind PlayTooltip, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind PlayAccessibleName, Mode=OneWay}">
+        <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
             <Grid Height="{StaticResource LandscapeHeight}" CornerRadius="8"
                   Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <FontIcon Glyph="&#xE714;" FontSize="36" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
-                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,22" Width="40" Height="40" CornerRadius="20"
-                        Background="#B3000000" BorderBrush="#40FFFFFF" BorderThickness="1">
-                    <FontIcon Glyph="&#xF5B0;" FontSize="16" Foreground="White" Margin="2,0,0,0" />
-                </Border>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="10,0,10,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{x:Bind ProgressDone, Mode=OneWay}" />
@@ -99,8 +96,10 @@
                     </Grid.ColumnDefinitions>
                     <Border Style="{StaticResource CardProgressFill}" />
                 </Grid>
+                <Button Style="{StaticResource ArtworkPlayButtonStyle}" Click="PlayEpisode_Click"
+                        ToolTipService.ToolTip="{x:Bind PlayTooltip, Mode=OneWay}" AutomationProperties.Name="{x:Bind PlayAccessibleName, Mode=OneWay}" />
             </Grid>
-            <Grid Margin="2,6,0,0" ColumnSpacing="4">
+            <Grid Margin="2,6,0,0" ColumnSpacing="4" ToolTipService.ToolTip="Details">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -133,9 +132,9 @@
                 <FontIcon Glyph="&#xE714;" FontSize="28" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource WinfinAccentFillBrush}"
                         ToolTipService.ToolTip="Watched">
-                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <Button HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,22" Width="40" Height="40" CornerRadius="20" Padding="0"
                         Background="#B3000000" BorderBrush="#40FFFFFF" BorderThickness="1" Foreground="White"
@@ -150,17 +149,17 @@
                     <Border Style="{StaticResource CardProgressFill}" />
                 </Grid>
             </Grid>
-            <StackPanel Grid.Column="1" Spacing="4">
+            <StackPanel Grid.Column="1" Spacing="4" MaxWidth="760" HorizontalAlignment="Left">
                 <Border Visibility="{x:Bind CurrentVisibility, Mode=OneWay}" HorizontalAlignment="Left" Padding="8,2" CornerRadius="4" Margin="0,0,0,2"
-                        Background="{ThemeResource AccentFillColorDefaultBrush}">
-                    <TextBlock Text="Current episode" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        Background="{ThemeResource WinfinAccentFillBrush}">
+                    <TextBlock Text="Current episode" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource WinfinOnAccentBrush}" />
                 </Border>
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis">
                     <Run Text="{x:Bind Item.IndexNumber}" /><Run Text=". " /><Run Text="{x:Bind Item.Name}" />
                 </TextBlock>
                 <TextBlock Text="{x:Bind RemainingText, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            Style="{StaticResource CaptionTextBlockStyle}" />
-                <TextBlock Text="{x:Bind Overview}" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis"
+                <TextBlock Text="{x:Bind Overview}" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis" Visibility="{x:Bind OverviewVisibility, Mode=OneWay}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Grid>
