@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.14](https://github.com/mcquenji/winfin/compare/v0.1.13...v0.1.14) (2026-11-30)
+
+
+### Features
+
+* **ui:** progressive loading, recovery states and accessibility polish ([c4dd92a](https://github.com/mcquenji/winfin/commit/c4dd92a9ce6420dc7a9a94a947c578eb5adf555a))
+
 ## [0.1.13](https://github.com/mcquenji/winfin/compare/v0.1.12...v0.1.13) (2026-11-30)
 
 
