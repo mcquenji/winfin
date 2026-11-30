@@ -38,7 +38,7 @@
                 <StackPanel x:Name="LoginStep" Spacing="12" Visibility="Collapsed">
                     <StackPanel x:Name="CredentialsPanel" Spacing="12">
                         <TextBox x:Name="UserBox" Header="Username" KeyDown="UserBox_KeyDown" TextChanged="Field_TextChanged" />
-                        <PasswordBox x:Name="PasswordBox" Header="Password" KeyDown="PasswordBox_KeyDown" />
+                        <PasswordBox x:Name="PasswordBox" Header="Password" KeyDown="PasswordBox_KeyDown" PasswordChanged="PasswordBox_PasswordChanged" />
                         <Button x:Name="SignInButton" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Height="36" Click="SignIn_Click">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing x:Name="SignInRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed"
@@ -74,7 +74,7 @@
                             <TextBlock x:Name="QuickConnectCode" HorizontalAlignment="Center" FontSize="34" FontWeight="SemiBold" IsTextSelectionEnabled="True"
                                        CharacterSpacing="200" FontFamily="Cascadia Mono, Consolas, Segoe UI" AutomationProperties.Name="Quick Connect code" />
                         </Border>
-                        <TextBlock x:Name="QuickConnectStatus" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                        <TextBlock x:Name="QuickConnectStatus" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                             <Button x:Name="CopyCodeButton" Click="CopyQuickConnectCode_Click">

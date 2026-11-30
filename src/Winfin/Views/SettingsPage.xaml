@@ -34,20 +34,30 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
-        <!-- Width is pinned to the viewport in code: the language ListViews report a smaller desired width once
-             scrolled out of view, which otherwise made the ScrollViewer shrink or shift all cards. -->
-        <Grid x:Name="SettingsHost" HorizontalAlignment="Left">
-        <StackPanel Margin="{StaticResource PageMargin}" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="{StaticResource SettingsCardSpacing}">
-            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,4" AutomationProperties.HeadingLevel="Level1" />
-            <!-- Jump links to the groups below -->
-            <StackPanel Orientation="Horizontal" Spacing="4" Margin="-10,0,0,0">
+    <Grid>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <!-- Fixed header: title and section shortcuts stay reachable while the long page scrolls. -->
+    <StackPanel Margin="36,24,36,6" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="4">
+        <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,0" AutomationProperties.HeadingLevel="Level1" />
+        <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" Margin="-10,0,0,0">
+            <StackPanel x:Name="JumpLinks" Orientation="Horizontal" Spacing="4" AutomationProperties.Name="Settings sections">
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Languages" Tag="Languages" Click="Jump_Click" />
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Subtitles" Tag="Subtitles" Click="Jump_Click" />
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Downloads" Tag="Downloads" Click="Jump_Click" />
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="Playback" Tag="Playback" Click="Jump_Click" />
                 <Button Style="{StaticResource SubtleButtonStyle}" Content="App" Tag="App" Click="Jump_Click" />
             </StackPanel>
+        </ScrollViewer>
+    </StackPanel>
+    <ScrollViewer x:Name="SettingsScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                  ViewChanged="SettingsScroller_ViewChanged">
+        <!-- Width is pinned to the viewport in code: the language ListViews report a smaller desired width once
+             scrolled out of view, which otherwise made the ScrollViewer shrink or shift all cards. -->
+        <Grid x:Name="SettingsHost" HorizontalAlignment="Left">
+        <StackPanel x:Name="SettingsContent" Margin="36,0,36,36" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="{StaticResource SettingsCardSpacing}">
 
             <!-- ============================== Languages -->
             <TextBlock x:Name="LanguagesHeader" Text="Languages" Style="{StaticResource GroupHeader}" />
@@ -77,10 +87,10 @@
 
             <!-- ============================== Subtitle track selection -->
             <TextBlock x:Name="SubtitlesHeader" Text="Subtitle track selection" Style="{StaticResource GroupHeader}" />
-                    <tk:SettingsCard Header="When to show subtitles" Description="Smart turns full subtitles on when the audio isn't in one of your subtitle languages (e.g. Japanese audio). When it is (e.g. English audio), only signs and forced lines are shown.">
+                    <tk:SettingsCard Header="When to show subtitles" Description="“Based on my subtitle languages”: full subtitles when the audio isn't in one of them (say, Japanese audio); only signs and forced lines when it is (say, English audio).">
                         <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xED1E;" /></tk:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="SubModeBox" MinWidth="280" SelectionChanged="Setting_Changed">
-                            <ComboBoxItem Content="Smart: only for foreign-language audio" Tag="Smart" />
+                            <ComboBoxItem Content="Based on my subtitle languages" Tag="Smart" />
                             <ComboBoxItem Content="Always" Tag="Always" />
                             <ComboBoxItem Content="Only forced / signs &amp; songs" Tag="OnlyForced" />
                             <ComboBoxItem Content="Follow the file's default" Tag="FileDefault" />
@@ -325,4 +335,5 @@
         </StackPanel>
         </Grid>
     </ScrollViewer>
+    </Grid>
 </Page>

@@ -47,6 +47,16 @@ public partial class App : Application
     /// <summary>WINFIN_DEV_BACKGROUND=1: test run that must not steal focus, go fullscreen or register media controls.</summary>
     public static bool DevBackground { get; } = Environment.GetEnvironmentVariable("WINFIN_DEV_BACKGROUND") == "1";
 
+    /// <summary>
+    /// Developer hook for screenshot tooling: when WINFIN_DEV_READY_FILE is set, pages write it once their content
+    /// (or their error/empty state) is on screen, so captures never show a half-loaded page.
+    /// </summary>
+    public static void DevReady(string what)
+    {
+        if (Environment.GetEnvironmentVariable("WINFIN_DEV_READY_FILE") is not { Length: > 0 } path) return;
+        try { File.AppendAllText(path, what + Environment.NewLine); } catch { }
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Settings = new SettingsService();
@@ -54,6 +64,7 @@ public partial class App : Application
         Subtitles = new SubtitleService(Client, Settings);
         Updates = new UpdateService();
         Settings.SaveNow();
+        AccentContrast.Apply(Resources);
 
         Window = new MainWindow();
         if (DevBackground)

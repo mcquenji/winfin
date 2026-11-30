@@ -8,7 +8,9 @@
     <NavigationView x:Name="Nav"
                     IsBackButtonVisible="Collapsed"
                     IsPaneToggleButtonVisible="False"
-                    PaneDisplayMode="Left"
+                    PaneDisplayMode="Auto"
+                    ExpandedModeThresholdWidth="1100"
+                    CompactModeThresholdWidth="641"
                     OpenPaneLength="260"
                     IsSettingsVisible="True"
                     ItemInvoked="Nav_ItemInvoked">

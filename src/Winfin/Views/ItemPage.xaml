@@ -18,7 +18,7 @@
                     <StackPanel VerticalAlignment="Bottom" Margin="36,48,36,12" MaxWidth="900" HorizontalAlignment="Left" Spacing="10">
                         <HyperlinkButton x:Name="ParentLink" Padding="0" Visibility="Collapsed" Click="ParentLink_Click" FontWeight="SemiBold" />
                         <Image x:Name="Logo" MaxHeight="120" MaxWidth="440" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed"
-                               ImageOpened="Logo_ImageOpened" ImageFailed="Logo_ImageFailed" />
+                               ImageOpened="Logo_ImageOpened" ImageFailed="Logo_ImageFailed" AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock x:Name="MetaText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         <TextBlock x:Name="GenresText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
@@ -145,12 +145,13 @@
 
         <!-- Load failure -->
         <StackPanel x:Name="ErrorState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="420" Margin="24">
-            <FontIcon Glyph="&#xE783;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
-            <TextBlock Text="Couldn't load this title" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+            <FontIcon x:Name="ErrorIcon" Glyph="&#xE783;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+            <TextBlock x:Name="ErrorTitle" Text="Couldn't load this title" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="ErrorText" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
-                <Button Content="Try again" Style="{StaticResource AccentButtonStyle}" Click="Retry_Click" />
-                <Button Content="Go back" Click="GoBack_Click" />
+                <Button x:Name="ErrorRetry" Content="Try again" Style="{StaticResource AccentButtonStyle}" Click="Retry_Click" />
+                <Button x:Name="ErrorBack" Content="Go back" Click="GoBack_Click" />
             </StackPanel>
         </StackPanel>
 

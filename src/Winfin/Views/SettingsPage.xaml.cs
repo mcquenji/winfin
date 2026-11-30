@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
@@ -75,6 +76,9 @@ public sealed partial class SettingsPage : Page
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_FLYOUT") == "1")
             ClearMemoryButton.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 Popups.Themed(new Flyout { Content = new TextBlock { Text = "Flyout test", Margin = new Thickness(40) } }).ShowAt(ClearMemoryButton));
+        if (e.Parameter is string section)
+            SettingsScroller.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => JumpTo(section, moveFocus: false));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SettingsScroller_ViewChanged(null, null!); App.DevReady("settings"); });
         if (double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_SCROLL"), out var offset))
             SettingsScroller.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => SettingsScroller.ChangeView(null, offset, null, true));
@@ -146,7 +150,7 @@ public sealed partial class SettingsPage : Page
         CheckUpdatesButton.IsEnabled = App.Updates.IsPackaged;
         AccountCard.Description = $"{S.UserName} on {S.ServerName} ({S.ServerUrl})";
         AboutCard.Description = $"Version {App.Version}";
-        ClearMemoryButton.IsEnabled = S.SeriesTracks.Count > 0;
+        UpdateClearMemoryButton();
         UpdateLanguageSummaries();
         _loading = false;
     }
@@ -159,20 +163,53 @@ public sealed partial class SettingsPage : Page
         SubLangExpander.Description = _subs.Count > 0 ? $"{Summary(_subs)}. Also used for automatic subtitle downloads." : "No preference.";
     }
 
+    private FrameworkElement? SectionHeader(string? tag) => tag switch
+    {
+        "Languages" => LanguagesHeader,
+        "Subtitles" => SubtitlesHeader,
+        "Downloads" => DownloadsHeader,
+        "Playback" => PlaybackHeader,
+        "App" => AppHeader,
+        _ => null,
+    };
+
+    public void JumpTo(string section, bool moveFocus)
+    {
+        if (SectionHeader(section) is not FrameworkElement target) return;
+        var y = target.TransformToVisual(SettingsHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        SettingsScroller.ChangeView(null, Math.Max(0, y - 4), null);
+        if (!moveFocus) return;
+        // Keyboard users land on the section's first setting, not back on the shortcut.
+        int i = SettingsContent.Children.IndexOf(target);
+        var first = SettingsContent.Children.Skip(i + 1).OfType<Control>().FirstOrDefault();
+        first?.Focus(FocusState.Keyboard);
+    }
+
     private void Jump_Click(object sender, RoutedEventArgs e)
     {
-        FrameworkElement? target = ((sender as FrameworkElement)?.Tag as string) switch
+        var tag = (sender as FrameworkElement)?.Tag as string;
+        if (tag != null) JumpTo(tag, moveFocus: true);
+    }
+
+    /// <summary>Highlights the shortcut of the section currently at the top of the page.</summary>
+    private void SettingsScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        string current = "Languages";
+        foreach (var b in JumpLinks.Children.OfType<Button>())
         {
-            "Languages" => LanguagesHeader,
-            "Subtitles" => SubtitlesHeader,
-            "Downloads" => DownloadsHeader,
-            "Playback" => PlaybackHeader,
-            "App" => AppHeader,
-            _ => null,
-        };
-        if (target == null) return;
-        var y = target.TransformToVisual(SettingsHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-        SettingsScroller.ChangeView(null, Math.Max(0, y - 12), null);
+            if (SectionHeader(b.Tag as string) is not FrameworkElement h) continue;
+            var y = h.TransformToVisual(SettingsScroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (y <= 48) current = (string)b.Tag;
+        }
+        // At the very bottom, the last section is the one being read even if its header never reaches the top.
+        if (SettingsScroller.VerticalOffset >= SettingsScroller.ScrollableHeight - 2 && SettingsScroller.ScrollableHeight > 0) current = "App";
+        foreach (var b in JumpLinks.Children.OfType<Button>())
+        {
+            bool on = (string)b.Tag == current;
+            b.Foreground = (Brush)Application.Current.Resources[on ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"];
+            b.FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            AutomationProperties.SetItemStatus(b, on ? "Current section" : "");
+        }
     }
 
     private static void Fill(ObservableCollection<OrderedRow> target, IEnumerable<(string key, string label)> rows, bool removable)
@@ -282,11 +319,32 @@ public sealed partial class SettingsPage : Page
         App.Settings.Save();
     }
 
-    private void ClearMemory_Click(object sender, RoutedEventArgs e)
+    private Dictionary<string, SeriesTrackMemory>? _clearedTracks;
+
+    private void UpdateClearMemoryButton()
     {
+        int n = S.SeriesTracks.Count;
+        ClearMemoryButton.Content = _clearedTracks != null ? "Undo" : n == 0 ? "No saved choices" : n == 1 ? "Clear saved choices (1 series)" : $"Clear saved choices ({n} series)";
+        ClearMemoryButton.IsEnabled = _clearedTracks != null || n > 0;
+    }
+
+    /// <summary>Clearing is instant but can be undone for a few seconds with the same button.</summary>
+    private async void ClearMemory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_clearedTracks != null)
+        {
+            foreach (var (k, v) in _clearedTracks) S.SeriesTracks[k] = v;
+            _clearedTracks = null;
+            App.Settings.Save();
+            UpdateClearMemoryButton();
+            return;
+        }
+        var snapshot = _clearedTracks = new Dictionary<string, SeriesTrackMemory>(S.SeriesTracks);
         S.SeriesTracks.Clear();
         App.Settings.Save();
-        ClearMemoryButton.IsEnabled = false;
+        UpdateClearMemoryButton();
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        if (ReferenceEquals(_clearedTracks, snapshot)) { _clearedTracks = null; UpdateClearMemoryButton(); }
     }
 
     // ------------------------------------------------------------------ language pickers

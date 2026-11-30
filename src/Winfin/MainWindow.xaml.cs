@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
             AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h));
         ApplyTheme();
         App.Settings.Changed += ApplyTheme;
+        Root.ActualThemeChanged += (_, _) => UpdateCaptionColors();
         Closed += (_, _) => App.Settings.SaveNow();
 
         // Ctrl+F / Ctrl+E jump to search from anywhere in the library (not in the player, which has its own keys).
@@ -61,6 +62,27 @@ public sealed partial class MainWindow : Window
             AppTheme.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
+        UpdateCaptionColors();
+    }
+
+    /// <summary>
+    /// Caption buttons (minimize/maximize/close) are drawn by the system, which follows the Windows theme, not the
+    /// app's: color them for the effective app theme (and white over the always-dark player).
+    /// </summary>
+    public void UpdateCaptionColors()
+    {
+        bool dark = RootFrame.Content is PlayerPage || Root.ActualTheme == ElementTheme.Dark;
+        var tb = AppWindow.TitleBar;
+        Windows.UI.Color A(byte a, byte v) => Windows.UI.Color.FromArgb(a, v, v, v);
+        byte fg = dark ? (byte)255 : (byte)0;
+        tb.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        tb.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        tb.ButtonForegroundColor = A(255, fg);
+        tb.ButtonHoverForegroundColor = A(255, fg);
+        tb.ButtonPressedForegroundColor = A(255, fg);
+        tb.ButtonInactiveForegroundColor = A(0x72, fg);
+        tb.ButtonHoverBackgroundColor = A(dark ? (byte)0x15 : (byte)0x0F, fg);
+        tb.ButtonPressedBackgroundColor = A(dark ? (byte)0x0B : (byte)0x09, fg);
     }
 
     public async Task StartAsync()
@@ -149,10 +171,11 @@ public sealed partial class MainWindow : Window
         Shell?.ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo());
     }
 
-    public void OpenSettings()
+    /// <param name="section">Settings section to open at (e.g. "Downloads").</param>
+    public void OpenSettings(string? section = null)
     {
         if (RootFrame.Content is PlayerPage) ClosePlayer();
-        Shell?.ContentFrame.Navigate(typeof(SettingsPage), null, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
+        Shell?.ContentFrame.Navigate(typeof(SettingsPage), section, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
     }
 
     public void OpenPlayer(PlayRequest request)
@@ -201,6 +224,7 @@ public sealed partial class MainWindow : Window
         if (!inPlayer) Title = "Winfin";
         AppTitleBar.RequestedTheme = inPlayer ? ElementTheme.Dark : ElementTheme.Default;
         AppTitleBar.Background = inPlayer ? new SolidColorBrush(Microsoft.UI.Colors.Black) : null;
+        UpdateCaptionColors();
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)

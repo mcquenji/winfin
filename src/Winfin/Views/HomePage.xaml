@@ -11,6 +11,18 @@
                 <TextBlock x:Name="Greeting" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,-8" AutomationProperties.HeadingLevel="Level1" />
             </StackPanel>
         </ScrollViewer>
-        <ProgressRing x:Name="Busy" IsActive="True" Width="40" Height="40" />
+
+        <!-- Empty library / server unreachable -->
+        <StackPanel x:Name="HomeMessage" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="440" Margin="24">
+            <FontIcon x:Name="HomeMessageIcon" Glyph="&#xE8B2;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+            <TextBlock x:Name="HomeMessageTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock x:Name="HomeMessageBody" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="HomeMessageRetry" Content="Try again" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,8,0,0" Click="HomeRetry_Click" />
+        </StackPanel>
+
+        <StackPanel x:Name="BusyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+            <ProgressRing x:Name="Busy" IsActive="True" Width="40" Height="40" AutomationProperties.Name="Loading your library" />
+        </StackPanel>
     </Grid>
 </Page>

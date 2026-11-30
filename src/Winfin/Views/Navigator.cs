@@ -22,7 +22,10 @@ public sealed class LibraryArgs
     public string? PersonId { get; init; }
     public string? Genre { get; init; }
 
-    public static LibraryArgs ForLibrary(BaseItemDto lib) => new() { ParentId = lib.Id, Title = lib.Name ?? "", CollectionType = lib.CollectionType };
+    /// <summary>Opens sorted by date added, newest first (for "See all" on a recently-added shelf).</summary>
+    public bool NewestFirst { get; init; }
+
+    public static LibraryArgs ForLibrary(BaseItemDto lib, bool newestFirst = false) => new() { ParentId = lib.Id, Title = lib.Name ?? "", CollectionType = lib.CollectionType, NewestFirst = newestFirst };
     public static LibraryArgs Favorites() => new() { Title = "Favorites", IsFavorites = true };
 }
 

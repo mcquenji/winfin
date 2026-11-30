@@ -62,6 +62,19 @@ public sealed class SubtitleService
     private readonly SettingsService _settings;
     public IReadOnlyList<ISubtitleProvider> Providers { get; }
     private readonly HashSet<string> _autoTried = new();
+    private readonly Dictionary<string, List<SubtitleAttachResult>> _local = new();
+
+    /// <summary>
+    /// Remembers a subtitle that was downloaded outside the player and only exists locally (not saved to
+    /// Jellyfin), so the player loads it the next time this item plays in this session.
+    /// </summary>
+    public void RememberLocal(string itemId, SubtitleAttachResult result)
+    {
+        if (!_local.TryGetValue(itemId, out var list)) _local[itemId] = list = [];
+        list.Add(result);
+    }
+
+    public IReadOnlyList<SubtitleAttachResult> LocalFor(string itemId) => _local.TryGetValue(itemId, out var list) ? list : [];
 
     public SubtitleService(JellyfinClient client, SettingsService settings)
     {

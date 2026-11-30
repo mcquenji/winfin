@@ -34,7 +34,9 @@ public sealed partial class ItemViewModel : ObservableObject
     {
         get
         {
-            var parts = new List<string> { Title };
+            var parts = new List<string>();
+            if (IsCurrent) parts.Add("Current episode");
+            parts.Add(Title);
             if (Subtitle.Length > 0) parts.Add(Subtitle);
             if (ProgressVisibility == Visibility.Visible && RemainingText.Length > 0) parts.Add(RemainingText);
             else if (IsPlayed) parts.Add("watched");
@@ -43,12 +45,26 @@ public sealed partial class ItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>What a play card says to Narrator: the action, the episode's title and the time left.</summary>
+    public string PlayAccessibleName
+    {
+        get
+        {
+            var parts = new List<string> { PlayTooltip };
+            if (Item.IsEpisode && !string.IsNullOrEmpty(Item.Name)) parts.Add(Item.Name!);
+            if (RemainingText.Length > 0) parts.Add(RemainingText);
+            return string.Join(", ", parts);
+        }
+    }
+
+    public string MoreName => $"More options for {(Item.IsEpisode ? $"{Item.SeriesName} {EpisodeCode(Item)}".Trim() : Title)}";
+
     public string PlayTooltip
     {
         get
         {
             var what = Item.IsEpisode ? $"{Item.SeriesName} {EpisodeCode(Item)}".Trim() : Item.Name ?? "";
-            return (Item.UserData?.PlaybackPositionTicks > 0 ? "Resume " : "Play ") + what;
+            return (ResumeTicks(Item) > 0 ? "Resume " : "Play ") + what;
         }
     }
 
@@ -71,6 +87,14 @@ public sealed partial class ItemViewModel : ObservableObject
             if (Item.IsSeason) return Item.UserData?.UnplayedItemCount is int u && u > 0 ? $"{u} unwatched" : "";
             return Item.ProductionYear?.ToString() ?? "";
         }
+    }
+
+    /// <summary>Where playback actually resumes: nothing saved, or past 95 % (treated as finished), starts over.</summary>
+    public static long ResumeTicks(BaseItemDto item)
+    {
+        long pos = item.UserData?.PlaybackPositionTicks ?? 0;
+        if (pos <= 0 || item.RunTimeTicks is not long total || total <= 0) return Math.Max(0, pos);
+        return pos > total * 0.95 ? 0 : pos;
     }
 
     public static string EpisodeCode(BaseItemDto i)
@@ -114,7 +138,7 @@ public sealed partial class ItemViewModel : ObservableObject
         get
         {
             if (Item.RunTimeTicks is not long total) return "";
-            var pos = Item.UserData?.PlaybackPositionTicks ?? 0;
+            var pos = ResumeTicks(Item);
             if (pos <= 0) return FormatRuntime(TimeSpan.FromTicks(total));
             return FormatRuntime(TimeSpan.FromTicks(Math.Max(0, total - pos))) + " left";
         }
@@ -145,5 +169,6 @@ public sealed partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(UnplayedTooltip));
         OnPropertyChanged(nameof(AccessibleName));
         OnPropertyChanged(nameof(PlayTooltip));
+        OnPropertyChanged(nameof(PlayAccessibleName));
     }
 }

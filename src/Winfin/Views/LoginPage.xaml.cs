@@ -24,6 +24,7 @@ public sealed partial class LoginPage : Page
         ServerBox.Text = App.Settings.Current.ServerUrl ?? "";
         UserBox.Text = App.Settings.Current.UserName ?? "";
         ServerBox.Focus(FocusState.Programmatic);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => App.DevReady("login"));
         // Developer hook: jump straight to the credentials step for screenshots.
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_LOGIN_SERVER") is { Length: > 0 } devServer)
         {
@@ -49,8 +50,17 @@ public sealed partial class LoginPage : Page
         SignInText.Text = busy && signInLabel != null ? signInLabel : "Sign in";
     }
 
-    private void ShowError(string message, string? title = null)
+    /// <summary>Shows the error right above <paramref name="before"/> (the action it's about), next to the fields.</summary>
+    private void ShowError(string message, string? title = null, FrameworkElement? before = null)
     {
+        before ??= LoginStep.Visibility == Visibility.Visible
+            ? (QuickConnectPanel.Visibility == Visibility.Visible ? QuickConnectCancelButton : SignInButton)
+            : ConnectButton;
+        if (before.Parent is Panel host)
+        {
+            (ErrorBar.Parent as Panel)?.Children.Remove(ErrorBar);
+            host.Children.Insert(host.Children.IndexOf(before), ErrorBar);
+        }
         ErrorBar.Title = title ?? "";
         ErrorBar.Message = message;
         ErrorBar.Visibility = Visibility.Visible;
@@ -67,6 +77,8 @@ public sealed partial class LoginPage : Page
     private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) => ErrorBar.Visibility = Visibility.Collapsed;
 
     private void Field_TextChanged(object sender, TextChangedEventArgs e) => HideError();
+
+    private void PasswordBox_PasswordChanged(object sender, RoutedEventArgs e) { if (!_busy) HideError(); }
 
     private void ServerBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -88,7 +100,7 @@ public sealed partial class LoginPage : Page
         if (_busy) return;
         if (string.IsNullOrWhiteSpace(ServerBox.Text))
         {
-            ShowError("Enter your server's address, for example jellyfin.example.com or 192.168.1.10:8096.", "Server address needed");
+            ShowError("Enter your server's address, for example jellyfin.example.com or 192.168.1.10:8096.", "Server address needed", ConnectButton);
             ServerBox.Focus(FocusState.Programmatic);
             return;
         }
@@ -110,11 +122,12 @@ public sealed partial class LoginPage : Page
             try { qc = await App.Client.IsQuickConnectEnabledAsync(); } catch { }
             QuickConnectButton.Visibility = OrDivider.Visibility = qc ? Visibility.Visible : Visibility.Collapsed;
             (string.IsNullOrEmpty(UserBox.Text) ? (Control)UserBox : PasswordBox).Focus(FocusState.Programmatic);
+            App.DevReady("login-signin");
         }
         catch (Exception ex)
         {
             Log.Warn("Connect failed: " + ex.Message);
-            ShowError("Check the address and that the server is running and reachable from this PC.", $"Couldn't reach a Jellyfin server at {ServerBox.Text.Trim()}");
+            ShowError("Check the address and that the server is running and reachable from this PC.", $"Couldn't reach a Jellyfin server at {ServerBox.Text.Trim()}", ConnectButton);
             ServerBox.Focus(FocusState.Programmatic);
             ServerBox.SelectAll();
         }
@@ -138,7 +151,7 @@ public sealed partial class LoginPage : Page
         if (_busy) return;
         if (string.IsNullOrWhiteSpace(UserBox.Text))
         {
-            ShowError("Enter the username of your Jellyfin account.", "Username needed");
+            ShowError("Enter the username of your Jellyfin account.", "Username needed", SignInButton);
             UserBox.Focus(FocusState.Programmatic);
             return;
         }
@@ -151,11 +164,11 @@ public sealed partial class LoginPage : Page
         }
         catch (JellyfinException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized)
         {
-            ShowError("Check your username and password and try again.", "Wrong username or password");
-            PasswordBox.Password = "";
+            ShowError("Check your username and password and try again.", "Wrong username or password", SignInButton);
+            PasswordBox.SelectAll();
             PasswordBox.Focus(FocusState.Programmatic);
         }
-        catch (Exception ex) { ShowError(ex.Message, "Couldn't sign in"); }
+        catch (Exception ex) { ShowError(ex.Message, "Couldn't sign in", SignInButton); }
         finally { SetBusy(false); }
     }
 
@@ -193,16 +206,13 @@ public sealed partial class LoginPage : Page
             QuickConnectRetryButton.Visibility = Visibility.Collapsed;
             CopyCodeButton.IsEnabled = OpenPageButton.IsEnabled = true;
 
-            bool copied = CopyQuickConnectCode();
-            bool opened = OpenQuickConnectPage();
-            QuickConnectStatus.Text = (copied, opened) switch
-            {
-                (true, true) => "Code copied. The Quick Connect page is open in your browser.",
-                (true, false) => "Code copied. Open the Quick Connect page to paste it.",
-                (false, true) => "The Quick Connect page is open in your browser.",
-                _ => "",
-            };
-            QuickConnectStatus.Visibility = QuickConnectStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // Nothing happens behind the user's back: the code is shown, and copying it or opening the browser are
+            // their choice via the two buttons.
+            CopyCodeText.Text = "Copy code";
+            QuickConnectStatus.Text = "On another device, open Jellyfin and go to your profile → Quick Connect, or use \u201cOpen Quick Connect page\u201d.";
+            QuickConnectStatus.Visibility = Visibility.Visible;
+            CopyCodeButton.Focus(FocusState.Programmatic);
+            AnnounceQuickConnect($"Quick Connect code {string.Join(" ", qc.Code?.ToCharArray() ?? [])}. Waiting for approval.");
 
             var expires = DateTime.UtcNow + QuickConnectLifetime;
             while (!cts.IsCancellationRequested)
@@ -227,8 +237,17 @@ public sealed partial class LoginPage : Page
         finally { QuickConnectButton.IsEnabled = QuickConnectRetryButton.IsEnabled = true; }
     }
 
+    private void AnnounceQuickConnect(string text)
+    {
+        var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(QuickConnectPanel)
+                   ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(QuickConnectPanel);
+        peer?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, text, "quickconnect");
+    }
+
     private void ShowQuickConnectExpired()
     {
+        AnnounceQuickConnect("The Quick Connect code expired. Get a new code to try again.");
         QuickConnectInstructions.Text = "This code has expired. Get a new one to try again.";
         QuickConnectStatus.Visibility = Visibility.Collapsed;
         QuickConnectWaiting.Visibility = Visibility.Collapsed;
@@ -276,12 +295,12 @@ public sealed partial class LoginPage : Page
 
     private void CopyQuickConnectCode_Click(object sender, RoutedEventArgs e)
     {
-        if (!CopyQuickConnectCode()) ShowError("Select the code and copy it with Ctrl+C instead.", "Couldn't copy the code");
+        if (!CopyQuickConnectCode()) ShowError("Select the code and copy it with Ctrl+C instead.", "Couldn't copy the code", QuickConnectCancelButton);
     }
 
     private void OpenQuickConnectPage_Click(object sender, RoutedEventArgs e)
     {
-        if (!OpenQuickConnectPage()) ShowError($"Open {_serverUri}web/#/quickconnect in your browser.", "Couldn't open the browser");
+        if (!OpenQuickConnectPage()) ShowError($"Open {_serverUri}web/#/quickconnect in your browser.", "Couldn't open the browser", QuickConnectCancelButton);
     }
 
     private async Task CompleteAsync(AuthenticationResult res)

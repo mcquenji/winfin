@@ -82,7 +82,7 @@
          says what a click does; "More options" opens details and the other actions, also from the keyboard. -->
     <DataTemplate x:Key="PlayCardTemplate" x:DataType="vm:ItemViewModel">
         <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2" ToolTipService.ToolTip="{x:Bind PlayTooltip, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind PlayTooltip, Mode=OneWay}">
+                    AutomationProperties.Name="{x:Bind PlayAccessibleName, Mode=OneWay}">
             <Grid Height="{StaticResource LandscapeHeight}" CornerRadius="8"
                   Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -113,7 +113,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                 </StackPanel>
                 <Button Grid.Column="1" Width="32" Height="32" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
-                        Click="More_Click" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+                        Click="More_Click" ToolTipService.ToolTip="More options" AutomationProperties.Name="{x:Bind MoreName}">
                     <FontIcon Glyph="&#xE712;" FontSize="16" />
                 </Button>
             </Grid>
@@ -125,10 +125,10 @@
         <Grid Padding="12,10" ColumnSpacing="18" CornerRadius="8" Background="{x:Bind CurrentBackground, Mode=OneWay}"
               AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="208" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid Height="135" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            <Grid Height="117" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" VerticalAlignment="Top">
                 <FontIcon Glyph="&#xE714;" FontSize="28" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />

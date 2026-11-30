@@ -29,38 +29,104 @@ public sealed partial class HomePage : Page
             await LoadAsync();
     }
 
+    /// <summary>
+    /// Every shelf loads on its own and appears as soon as it arrives; a shelf that fails shows an inline retry
+    /// instead of holding back the rest of the page.
+    /// </summary>
     private async Task LoadAsync()
     {
         _loadedAt = DateTime.UtcNow;
-        try
+        HomeMessage.Visibility = Visibility.Collapsed;
+        bool anyContent = _sections.Values.Any(s => s.section.Visibility == Visibility.Visible);
+        Busy.IsActive = !anyContent;
+        int failures = 0;
+
+        async Task LoadShelf(string key, string title, Func<Task<List<BaseItemDto>>> load, bool landscape, bool play, int order, BaseItemDto? library = null)
         {
-            var resumeTask = App.Client.GetResumeAsync(20);
-            var nextUpTask = App.Client.GetNextUpAsync(20);
-            var viewsTask = App.Client.GetUserViewsAsync();
-            await Task.WhenAll(resumeTask, nextUpTask, viewsTask);
-
-            SetSection("resume", "Continue watching", resumeTask.Result.Items, landscape: true, play: true, order: 0);
-            SetSection("nextup", "Next up", nextUpTask.Result.Items, landscape: true, play: true, order: 1);
-
-            int order = 2;
-            var latestTasks = viewsTask.Result.Items
-                .Where(v => v.CollectionType is "movies" or "tvshows" or "homevideos" or "musicvideos" or "boxsets" or null)
-                .Select(v => (view: v, task: App.Client.GetLatestAsync(v.Id, 20)))
-                .ToList();
-            foreach (var (view, task) in latestTasks)
+            try
             {
-                List<BaseItemDto> items;
-                try { items = await task; } catch { continue; }
-                SetSection("latest:" + view.Id, $"Recently added in {view.Name}", items, landscape: false, play: false, order: order++, library: view);
+                SetSection(key, title, await load(), landscape, play, order, library);
+                ClearFailure(key);
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                Log.Warn($"Home shelf {key} failed: {ex.Message}");
+                ShowFailure(key, title, order);
+            }
+            finally
+            {
+                if (_sections.Values.Any(s => s.section.Visibility == Visibility.Visible)) Busy.IsActive = false;
             }
         }
-        catch (Exception ex)
+
+        var shelves = new List<Task>
         {
-            Log.Warn("Home load failed: " + ex.Message);
-            App.Window.ShowMessage("Couldn't load home", ex.Message, InfoBarSeverity.Error);
+            LoadShelf("resume", "Continue watching", async () => (await App.Client.GetResumeAsync(20)).Items, landscape: true, play: true, order: 0),
+            LoadShelf("nextup", "Next up", async () => (await App.Client.GetNextUpAsync(20)).Items, landscape: true, play: true, order: 1),
+        };
+        List<BaseItemDto> views = [];
+        try { views = (await App.Client.GetUserViewsAsync()).Items; }
+        catch (Exception ex) { failures++; Log.Warn("Home libraries failed: " + ex.Message); }
+        int order = 2;
+        foreach (var view in views.Where(v => v.CollectionType is "movies" or "tvshows" or "homevideos" or "musicvideos" or "boxsets" or null))
+        {
+            var v = view;
+            shelves.Add(LoadShelf("latest:" + v.Id, $"Recently added in {v.Name}", () => App.Client.GetLatestAsync(v.Id, 20), landscape: false, play: false, order: order++, library: v));
         }
-        finally { Busy.IsActive = false; }
+        await Task.WhenAll(shelves);
+        Busy.IsActive = false;
+
+        bool hasContent = _sections.Values.Any(s => s.section.Visibility == Visibility.Visible);
+        if (!hasContent && _failures.Count == 0 && failures == 0)
+        {
+            HomeMessageIcon.Glyph = "\uE8B2";
+            HomeMessageTitle.Text = "Nothing to watch yet";
+            HomeMessageBody.Text = "Your libraries are empty. Titles show up here once your Jellyfin server has scanned your media.";
+            HomeMessageRetry.Visibility = Visibility.Collapsed;
+            HomeMessage.Visibility = Visibility.Visible;
+        }
+        else if (!hasContent)
+        {
+            // Nothing loaded at all: one clear recovery state instead of a column of per-shelf errors.
+            foreach (var f in _failures.Values) f.Visibility = Visibility.Collapsed;
+            HomeMessageIcon.Glyph = "\uE783";
+            HomeMessageTitle.Text = "Couldn't reach your server";
+            HomeMessageBody.Text = "Check that the server is running and this PC is online, then try again.";
+            HomeMessageRetry.Visibility = Visibility.Visible;
+            HomeMessage.Visibility = Visibility.Visible;
+        }
+        App.DevReady("home");
     }
+
+    private readonly Dictionary<string, InfoBar> _failures = new();
+
+    private void ShowFailure(string key, string title, int order)
+    {
+        if (_sections.TryGetValue(key, out var s) && s.section.Visibility == Visibility.Visible) return; // keep the stale shelf
+        if (!_failures.TryGetValue(key, out var bar))
+        {
+            bar = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, Margin = new Thickness(0, 24, 0, 0), Tag = order };
+            var retry = new Button { Content = "Try again" };
+            retry.Click += async (_, _) => await LoadAsync();
+            bar.ActionButton = retry;
+            int index = 1;
+            while (index < Sections.Children.Count && Sections.Children[index] is FrameworkElement fe && fe.Tag is int o && o < order) index++;
+            Sections.Children.Insert(index, bar);
+            _failures[key] = bar;
+        }
+        bar.Title = $"Couldn't load {title.ToLowerInvariant()}";
+        bar.Message = "The server didn't respond.";
+        bar.IsOpen = true;
+        bar.Visibility = Visibility.Visible;
+    }
+
+    private void ClearFailure(string key)
+    {
+        if (_failures.Remove(key, out var bar)) Sections.Children.Remove(bar);
+    }
+
+    private async void HomeRetry_Click(object sender, RoutedEventArgs e) => await LoadAsync();
 
     private void SetSection(string key, string title, List<BaseItemDto> items, bool landscape, bool play, int order, BaseItemDto? library = null)
     {
@@ -90,7 +156,8 @@ public sealed partial class HomePage : Page
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, title);
         list.ItemClick += play ? Navigator.OnPlayItemClick : Navigator.OnItemClick;
         Navigator.AttachContextMenu(list);
-        section.Children.Add(Shelf.Header(title, list, library != null ? () => App.Window.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(library)) : null));
+        // "See all" keeps the shelf's context: newest additions first.
+        section.Children.Add(Shelf.Header(title, list, library != null ? () => App.Window.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(library, newestFirst: true)) : null));
         section.Children.Add(list);
 
         // Insert in order after the greeting.

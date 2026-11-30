@@ -65,8 +65,8 @@ public sealed partial class LibraryPage : Page
         _args = e.Parameter as LibraryArgs ?? new LibraryArgs();
         TitleText.Text = _args.Title;
         _initializing = true;
-        SortBox.SelectedIndex = _args.CollectionType == "boxsets" || _args.PersonId != null ? 2 : 0;
-        DescendingToggle.IsChecked = _args.PersonId != null;
+        SortBox.SelectedIndex = _args.NewestFirst ? 1 : _args.CollectionType == "boxsets" || _args.PersonId != null ? 2 : 0;
+        DescendingToggle.IsChecked = _args.PersonId != null || _args.NewestFirst;
         FilterBox.SelectedIndex = 0;
         FilterBox.Visibility = _args.IsFavorites ? Visibility.Collapsed : Visibility.Visible;
         GenreBox.Items.Clear();
@@ -147,31 +147,44 @@ public sealed partial class LibraryPage : Page
         LoadError.IsOpen = false;
         bool filtered = filter != null && !_args.IsFavorites || genre != null;
         CountText.Text = "";
-        var items = new IncrementalItems(async (start, limit) =>
+        // Each reload gets a generation; answers from an earlier filter/sort never touch the current view.
+        int generation = ++_generation;
+        bool Current() => generation == _generation;
+        var args = _args;
+        string? includeTypes = IncludeTypes;
+        bool recursive = Recursive;
+        IncrementalItems? items = null;
+        items = new IncrementalItems(async (start, limit) =>
         {
             var res = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery
             {
-                ParentId = _args.IsFavorites || _args.PersonId != null ? null : _args.ParentId,
-                IncludeItemTypes = IncludeTypes,
-                Recursive = Recursive,
+                ParentId = args.IsFavorites || args.PersonId != null ? null : args.ParentId,
+                IncludeItemTypes = includeTypes,
+                Recursive = recursive,
                 SortBy = sort,
                 Descending = desc,
                 StartIndex = start,
                 Limit = limit,
                 Filters = filter,
                 Genres = genre,
-                PersonIds = _args.PersonId,
+                PersonIds = args.PersonId,
             });
-            Busy.IsActive = false;
-            LoadError.IsOpen = false;
+            if (Current())
+            {
+                Busy.IsActive = false;
+                LoadError.IsOpen = false;
+            }
             return res;
         }, total =>
         {
+            if (!Current()) return;
+            App.DevReady("library");
             CountText.Text = total == 1 ? "1 item" : $"{total:N0} items";
             if (total == 0) ShowEmptyState(filtered);
             EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         }, ex =>
         {
+            if (!Current()) return;
             Busy.IsActive = false;
             Winfin.Core.Log.Warn("Library page failed: " + ex.Message);
             LoadError.Title = _items?.Count > 0 ? "Couldn't load more items" : "Couldn't load this library";
@@ -183,6 +196,7 @@ public sealed partial class LibraryPage : Page
     }
 
     private IncrementalItems? _items;
+    private int _generation;
 
     private async void RetryLoad_Click(object sender, RoutedEventArgs e)
     {

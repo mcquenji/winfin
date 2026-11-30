@@ -9,7 +9,7 @@
             <StackPanel Margin="{StaticResource PageMargin}">
                 <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
                            AutomationProperties.HeadingLevel="Level1" />
-                <TextBlock x:Name="SummaryText" Margin="0,4,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="SummaryText" Margin="0,4,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
                 <StackPanel x:Name="Sections" />
                 <StackPanel x:Name="EmptyText" Visibility="Collapsed" Margin="0,96,0,0" Spacing="8" HorizontalAlignment="Center" MaxWidth="420">
                     <FontIcon Glyph="&#xE721;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
@@ -18,8 +18,15 @@
                                HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button Content="Edit search" HorizontalAlignment="Center" Margin="0,8,0,0" Click="EditSearch_Click" />
                 </StackPanel>
+                <StackPanel x:Name="AllFailed" Visibility="Collapsed" Margin="0,96,0,0" Spacing="8" HorizontalAlignment="Center" MaxWidth="420">
+                    <FontIcon Glyph="&#xE783;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+                    <TextBlock Text="Search didn't work" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                    <TextBlock Text="The server didn't respond. Check that it's running and this PC is online." TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button Content="Try again" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,8,0,0" Click="RetryAll_Click" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        <ProgressRing x:Name="Busy" IsActive="False" Width="40" Height="40" />
+        <ProgressRing x:Name="Busy" IsActive="False" Width="40" Height="40" AutomationProperties.Name="Searching" />
     </Grid>
 </Page>

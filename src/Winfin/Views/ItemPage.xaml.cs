@@ -32,6 +32,7 @@ public sealed partial class ItemPage : Page
         CastSection.Children.Insert(0, Shelf.Header("Cast & crew", CastList));
         SimilarSection.Children.Insert(0, Shelf.Header("More like this", SimilarList));
         Unloaded += (_, _) => { _backdropSurface?.Dispose(); _backdropSurface = null; _backdropUri = null; };
+
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -62,6 +63,7 @@ public sealed partial class ItemPage : Page
             Render(item);
             PageContent.Opacity = 1;
             await LoadRelatedAsync(item, refresh);
+            App.DevReady("item");
         }
         catch (Exception ex)
         {
@@ -70,10 +72,16 @@ public sealed partial class ItemPage : Page
                 // Nothing to show: replace the page with an explanation instead of an empty hero with live buttons.
                 PageContent.Opacity = 0;
                 PageContent.IsHitTestVisible = false;
-                ErrorText.Text = ex is JellyfinException { Status: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest }
-                    ? "It may have been removed from the server."
-                    : "Check your connection to the server and try again.";
+                bool gone = ex is JellyfinException { Status: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest };
+                ErrorTitle.Text = gone ? "This title is no longer available" : "Couldn't load this title";
+                ErrorText.Text = gone ? "It was removed from your Jellyfin server or moved to another library."
+                                      : "Check your connection to the server and try again.";
+                ErrorIcon.Glyph = gone ? "\uE8B2" : "\uE783";
+                // A title that's gone can't be retried into existence: Go back is the only (and primary) action.
+                ErrorRetry.Visibility = gone ? Visibility.Collapsed : Visibility.Visible;
+                ErrorBack.Style = (Style)Application.Current.Resources[gone ? "AccentButtonStyle" : "DefaultButtonStyle"];
                 ErrorState.Visibility = Visibility.Visible;
+                App.DevReady("item-error");
             }
             else App.Window.ShowMessage("Couldn't refresh this title", ex.Message, InfoBarSeverity.Error);
         }
@@ -95,9 +103,14 @@ public sealed partial class ItemPage : Page
     private void Render(BaseItemDto item)
     {
         // Episodes lead with their own still; everything else with the backdrop.
-        SetBackdrop(item.IsEpisode
-            ? App.Client.LandscapeImage(item, 1920) ?? App.Client.BackdropImage(item, 1920)
-            : App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
+        // Artwork is decoration: a composition failure must never take the rest of the page with it.
+        try
+        {
+            SetBackdrop(item.IsEpisode
+                ? App.Client.LandscapeImage(item, 1920) ?? App.Client.BackdropImage(item, 1920)
+                : App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
+        }
+        catch (Exception ex) { Log.Warn("Backdrop failed: " + ex.Message); }
 
         // The logo replaces the title only once it has actually loaded (see Logo_ImageOpened); the title stays
         // visible if there is no logo or it fails. Episodes skip the series logo: the episode title comes first.
@@ -110,6 +123,7 @@ public sealed partial class ItemPage : Page
             Logo.Source = logo != null ? new BitmapImage(new Uri(logo)) { DecodePixelWidth = 440 } : null;
         }
         AutomationProperties.SetName(Logo, item.Name ?? "");
+        ToolTipService.SetToolTip(Logo, item.Name);
 
         TitleText.Text = item.Name ?? "";
 
@@ -136,10 +150,11 @@ public sealed partial class ItemPage : Page
         if (item.CommunityRating is float cr) meta.Add($"★ {cr:0.0}");
         if (item.CriticRating is float cri) meta.Add($"🍅 {cri:0}%");
         if (item.IsSeries && item.ChildCount is int seasons) meta.Add(seasons == 1 ? "1 season" : $"{seasons} seasons");
-        if (item.RunTimeTicks is long total && item.UserData?.PlaybackPositionTicks is long pos && pos > 0)
-            meta.Add(ItemViewModel.FormatRuntime(TimeSpan.FromTicks(total - pos)) + " left");
+        long resume = ItemViewModel.ResumeTicks(item);
+        if (item.RunTimeTicks is long total && resume > 0)
+            meta.Add(ItemViewModel.FormatRuntime(TimeSpan.FromTicks(total - resume)) + " left");
         if (item.RunTime is TimeSpan rt2 && !item.IsSeries && !item.IsSeason)
-            meta.Add("Ends at " + DateTime.Now.Add(rt2 - TimeSpan.FromTicks(item.UserData?.PlaybackPositionTicks ?? 0)).ToShortTimeString());
+            meta.Add("Ends at " + DateTime.Now.Add(rt2 - TimeSpan.FromTicks(resume)).ToShortTimeString());
         MetaText.Text = string.Join("   ·   ", meta);
         GenresText.Text = string.Join(", ", item.Genres ?? []);
         GenresText.Visibility = item.Genres?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -165,14 +180,26 @@ public sealed partial class ItemPage : Page
         CastSection.Visibility = people.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private bool _playTargetLoading;
+
     private void UpdatePlayButton()
     {
         var t = _playTarget;
-        long pos = t?.UserData?.PlaybackPositionTicks ?? 0;
+        long pos = t != null ? ItemViewModel.ResumeTicks(t) : 0;
+        if (_playTargetLoading)
+        {
+            // Still working out which episode to continue with.
+            PlayButton.IsEnabled = false;
+            RestartButton.Visibility = Visibility.Collapsed;
+            PlayText.Text = "Finding your episode…";
+            AutomationProperties.SetName(PlayButton, PlayText.Text);
+            return;
+        }
         PlayButton.IsEnabled = t != null || _item?.IsSeries == true || _item?.IsSeason == true || _item?.Type == "BoxSet";
         RestartButton.Visibility = pos > 0 ? Visibility.Visible : Visibility.Collapsed;
         string suffix = t != null && t != _item && t.IsEpisode ? " " + ItemViewModel.EpisodeCode(t) : "";
         PlayText.Text = pos > 0 ? $"Resume{suffix} ({FormatTime(TimeSpan.FromTicks(pos))})" : $"Play{suffix}";
+        AutomationProperties.SetName(PlayButton, PlayText.Text);
     }
 
     private void UpdateToggleLabels()
@@ -254,16 +281,20 @@ public sealed partial class ItemPage : Page
         var mask = compositor.CreateRadialGradientBrush();
         mask.MappingMode = CompositionMappingMode.Relative;
         // Fully transparent before it reaches the left and bottom edges, so no seam shows against the Mica.
-        mask.EllipseCenter = new Vector2(0.75f, 0f);
-        mask.EllipseRadius = new Vector2(0.8f, 1f);
+        // Anchored further right and fading sooner than a plain vignette: the artwork is thin behind the title,
+        // metadata and synopsis (bottom left), so the text keeps its contrast whatever the image looks like.
+        mask.EllipseCenter = new Vector2(0.8f, 0f);
+        mask.EllipseRadius = new Vector2(0.75f, 1.05f);
         mask.ColorStops.Add(compositor.CreateColorGradientStop(0f, Microsoft.UI.Colors.White));
-        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.4f, Windows.UI.Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)));
-        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.7f, Windows.UI.Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)));
-        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.95f, Microsoft.UI.Colors.Transparent));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.35f, Windows.UI.Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF)));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.6f, Windows.UI.Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.8f, Windows.UI.Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)));
+        mask.ColorStops.Add(compositor.CreateColorGradientStop(0.9f, Microsoft.UI.Colors.Transparent));
 
         var masked = compositor.CreateMaskBrush();
         masked.Source = image;
         masked.Mask = mask;
+
         _backdropVisual.Brush = masked;
 
         surface.LoadCompleted += (s, e) =>
@@ -296,28 +327,34 @@ public sealed partial class ItemPage : Page
 
         if (item.IsSeries)
         {
-            var seasonsTask = App.Client.GetSeasonsAsync(item.Id);
+            // The play target, the season list and the episodes load independently: a slow or failed "next up"
+            // never holds back the episode browser, and vice versa.
             var nextUpTask = Navigator.NextEpisodeAsync(item.Id);
-            await Task.WhenAll(seasonsTask, nextUpTask);
-            _seasons = seasonsTask.Result.Items;
-            var nextUp = nextUpTask.Result;
-            _playTarget = nextUp;
+            _playTargetLoading = true;
             UpdatePlayButton();
+            _ = ResolvePlayTargetAsync(nextUpTask, item);
+            _ = LoadSimilarAsync(item);
+            if (!await LoadSeasonsAsync(item.Id)) return;
+            // Open the season of the episode to continue with, if that's known quickly.
+            await Task.WhenAny(nextUpTask, Task.Delay(1500));
+            var nextUp = nextUpTask.IsCompletedSuccessfully ? nextUpTask.Result : null;
             string? selectSeason = nextUp?.SeasonId ?? _seasons.FirstOrDefault(s => s.UserData?.Played != true)?.Id ?? _seasons.FirstOrDefault()?.Id;
             await ShowSeasonsAsync(selectSeason);
-            _ = LoadSimilarAsync(item);
         }
         else if (item.IsSeason && item.SeriesId != null)
         {
-            _seasons = (await App.Client.GetSeasonsAsync(item.SeriesId)).Items;
-            await ShowSeasonsAsync(item.Id);
+            ShowEpisodesSection();
+            _ = FillSeasonsAsync(item.SeriesId, item.Id);
+            await LoadEpisodesAsync(item.Id);
             _playTarget = _episodes.Select(e => e.Item).FirstOrDefault(e => e.UserData?.Played != true) ?? _episodes.FirstOrDefault()?.Item;
             UpdatePlayButton();
         }
         else if (item.IsEpisode && item.SeriesId != null)
         {
-            _seasons = (await App.Client.GetSeasonsAsync(item.SeriesId)).Items;
-            await ShowSeasonsAsync(item.SeasonId);
+            // The episode already knows its season: list it right away, the season picker fills in alongside.
+            ShowEpisodesSection();
+            _ = FillSeasonsAsync(item.SeriesId, item.SeasonId);
+            await LoadEpisodesAsync(item.SeasonId);
         }
         else if (item.Type == "BoxSet" || item.IsFolder)
         {
@@ -346,7 +383,55 @@ public sealed partial class ItemPage : Page
         catch { }
     }
 
-    private async Task ShowSeasonsAsync(string? selectSeasonId)
+    private async Task ResolvePlayTargetAsync(Task<BaseItemDto?> nextUpTask, BaseItemDto series)
+    {
+        try { _playTarget = await nextUpTask; }
+        catch (Exception ex) { Log.Warn("Next up failed: " + ex.Message); _playTarget = null; }
+        if (_item?.Id != series.Id) return;
+        _playTargetLoading = false;
+        UpdatePlayButton();
+    }
+
+    /// <summary>Loads the season list; on failure the episode section shows a retry instead of disappearing.</summary>
+    private async Task<bool> LoadSeasonsAsync(string seriesId)
+    {
+        ShowEpisodesSection();
+        EpisodesBusy.IsActive = true;
+        EpisodesMessage.Visibility = Visibility.Collapsed;
+        try
+        {
+            _seasons = (await App.Client.GetSeasonsAsync(seriesId)).Items;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Loading seasons failed: " + ex.Message);
+            EpisodesBusy.IsActive = false;
+            EpisodesMessageText.Text = "Couldn't load the seasons.";
+            EpisodesRetry.Visibility = Visibility.Visible;
+            EpisodesMessage.Visibility = Visibility.Visible;
+            _episodesRetry = async () => { if (await LoadSeasonsAsync(seriesId)) await ShowSeasonsAsync(_playTarget?.SeasonId ?? _seasons.FirstOrDefault()?.Id); };
+            App.DevReady("item");
+            return false;
+        }
+    }
+
+    /// <summary>Fills the season picker without reloading episodes (episode and season pages).</summary>
+    private async Task FillSeasonsAsync(string seriesId, string? selectSeasonId)
+    {
+        try { _seasons = (await App.Client.GetSeasonsAsync(seriesId)).Items; }
+        catch (Exception ex) { Log.Warn("Loading seasons failed: " + ex.Message); return; }
+        FillSeasonPicker(selectSeasonId);
+    }
+
+    private void ShowEpisodesSection()
+    {
+        EpisodesSection.Visibility = Visibility.Visible;
+        EpisodesHeader.Text = "Episodes";
+        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(ActualHeight * 0.42, 320, 480) : Math.Clamp(ActualHeight * 0.58, 380, 620);
+    }
+
+    private int FillSeasonPicker(string? selectSeasonId)
     {
         _seasonInit = true;
         SeasonBox.Items.Clear();
@@ -363,9 +448,15 @@ public sealed partial class ItemPage : Page
         SeasonLabel.Text = _seasons.Count == 1 ? _seasons[0].Name ?? "Season 1" : "";
         SeasonLabel.Visibility = _seasons.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
         _seasonInit = false;
-        EpisodesSection.Visibility = Visibility.Visible;
-        EpisodesHeader.Text = _item?.IsEpisode == true ? "Episodes in this season" : "Episodes";
-        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(ActualHeight * 0.42, 320, 480) : Math.Clamp(ActualHeight * 0.58, 380, 620);
+        return idx;
+    }
+
+    private Func<Task>? _episodesRetry;
+
+    private async Task ShowSeasonsAsync(string? selectSeasonId)
+    {
+        int idx = FillSeasonPicker(selectSeasonId);
+        ShowEpisodesSection();
         await LoadEpisodesAsync(_seasons.Count > 0 ? _seasons[idx].Id : null);
     }
 
@@ -384,6 +475,7 @@ public sealed partial class ItemPage : Page
         string seriesId = _item.IsSeries ? _item.Id : _item.SeriesId!;
         int version = ++_episodesVersion;
         _episodesSeasonId = seasonId;
+        _episodesRetry = () => LoadEpisodesAsync(seasonId);
         _episodes.Clear();
         EpisodesMessage.Visibility = Visibility.Collapsed;
         EpisodesBusy.IsActive = true;
@@ -407,10 +499,16 @@ public sealed partial class ItemPage : Page
             EpisodesRetry.Visibility = Visibility.Visible;
             EpisodesMessage.Visibility = Visibility.Visible;
         }
-        finally { if (version == _episodesVersion) EpisodesBusy.IsActive = false; }
+        finally
+        {
+            if (version == _episodesVersion) { EpisodesBusy.IsActive = false; App.DevReady("item"); }
+        }
     }
 
-    private async void EpisodesRetry_Click(object sender, RoutedEventArgs e) => await LoadEpisodesAsync(_episodesSeasonId);
+    private async void EpisodesRetry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_episodesRetry != null) await _episodesRetry();
+    }
 
     private void RenderMediaInfo(BaseItemDto item)
     {
@@ -493,7 +591,9 @@ public sealed partial class ItemPage : Page
     private void Episode_Click(object sender, ItemClickEventArgs e)
     {
         // The row opens the episode; the play button on its thumbnail starts it.
-        if (e.ClickedItem is ItemViewModel vm && !vm.IsCurrent) Navigator.OpenItem(vm.Item);
+        if (e.ClickedItem is not ItemViewModel vm) return;
+        if (vm.IsCurrent) Navigator.Play(vm.Item); // you're already on its page: the row plays it
+        else Navigator.OpenItem(vm.Item);
     }
 
     private void Child_Click(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);

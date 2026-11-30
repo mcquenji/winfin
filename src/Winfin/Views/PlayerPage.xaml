@@ -32,7 +32,11 @@
                         <TextBlock Text="Z / X adjust the delay while watching." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <Slider x:Name="SubScaleSlider" Header="Size" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" ValueChanged="SubScale_Changed" />
-                    <Slider x:Name="SubPosSlider" Header="Raise subtitles (signs and top lines stay put)" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="SubPos_Changed" />
+                    <StackPanel Spacing="0">
+                        <Slider x:Name="SubPosSlider" Header="Raise subtitles" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="SubPos_Changed" />
+                        <TextBlock Text="Signs and lines placed at the top stay where they are." Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <ComboBox x:Name="AssOverrideBox" Header="Styled (ASS) subtitles" HorizontalAlignment="Stretch" SelectionChanged="AssOverride_Changed">
                         <ComboBoxItem Content="Keep original styling" Tag="no" />
                         <ComboBoxItem Content="Original styling, scaled" Tag="scale" />
@@ -71,15 +75,20 @@
                         <GradientStop Offset="1" Color="#00000000" />
                     </LinearGradientBrush>
                 </Grid.Background>
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <Button Style="{StaticResource PlayerButtonStyle}" Click="Back_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Back (Esc)" AutomationProperties.Name="Back">
                         <FontIcon Glyph="&#xE72B;" FontSize="18" />
                     </Button>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SubtitleText" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock x:Name="SubtitleText" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     </StackPanel>
-                </StackPanel>
+                </Grid>
             </Grid>
 
             <!-- Skip / up next -->
@@ -211,10 +220,15 @@
         </Border>
 
         <!-- Error -->
-        <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="560">
+        <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="560" Margin="24">
             <FontIcon Glyph="&#xE783;" FontSize="40" Foreground="White" />
-            <TextBlock x:Name="ErrorText" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" />
-            <Button Content="Back" HorizontalAlignment="Center" Click="Back_Click" />
+            <TextBlock x:Name="ErrorTitle" Foreground="White" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"
+                       AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock x:Name="ErrorText" Foreground="#CCFFFFFF" TextWrapping="Wrap" TextAlignment="Center" IsTextSelectionEnabled="True" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                <Button x:Name="ErrorRetry" Content="Try again" Style="{StaticResource AccentButtonStyle}" Click="ErrorRetry_Click" />
+                <Button Content="Back" Click="Back_Click" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </Page>

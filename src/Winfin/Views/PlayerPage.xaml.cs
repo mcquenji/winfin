@@ -72,6 +72,9 @@ public sealed partial class PlayerPage : Page
     private bool _overlayKeyboardFocus;
     private bool? _shownPaused;
     private bool _compact;
+    private bool _tiny;
+    private double _lastKnownPos;
+    private bool _volumeFromKeyboard, _subOptionsFromKeyboard;
 
     /// <summary>
     /// Narrow windows keep play, time, volume, audio, subtitles and fullscreen; speed and statistics move into a
@@ -81,6 +84,7 @@ public sealed partial class PlayerPage : Page
     {
         bool compact = width < 820, tiny = width < 560;
         _compact = compact;
+        _tiny = tiny;
         EndsAtText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         SpeedButton.Visibility = StatsButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         MoreButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
@@ -91,6 +95,20 @@ public sealed partial class PlayerPage : Page
     private void More_Click(object sender, RoutedEventArgs e)
     {
         var menu = NewMenu(MoreButton);
+        if (_tiny)
+        {
+            void Item(string text, string glyph, string keys, Action action, bool enabled = true)
+            {
+                var it = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, KeyboardAcceleratorTextOverride = keys, IsEnabled = enabled };
+                it.Click += (_, _) => action();
+                menu.Items.Add(it);
+            }
+            Item("Back 10 seconds", "\uED3C", "J / ←", () => SeekRelative(-10));
+            Item("Forward 30 seconds", "\uED3D", "L / →", () => SeekRelative(30));
+            Item("Previous episode", "\uE892", "P", () => _ = PlayNeighbourAsync(_prev), _prev != null);
+            Item("Next episode", "\uE893", "N", () => _ = PlayNeighbourAsync(_next), _next != null);
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         var speed = new MenuFlyoutSubItem { Text = $"Playback speed ({SpeedText.Text})", Icon = new FontIcon { Glyph = "\uEC4A" } };
         foreach (var item in SpeedItems()) speed.Items.Add(item);
         menu.Items.Add(speed);
@@ -124,9 +142,18 @@ public sealed partial class PlayerPage : Page
         Popups.Themed(VolumeFlyout);
         Popups.Themed(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
-        VolumeFlyout.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
+        VolumeFlyout.Opening += (_, _) => _volumeFromKeyboard = VolumeButton.FocusState == FocusState.Keyboard;
+        VolumeFlyout.Closed += (_, _) =>
+        {
+            _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+            if (_volumeFromKeyboard) VolumeButton.Focus(FocusState.Keyboard); else FocusPlayer();
+        };
         SubOptionsFlyout.Opened += (_, _) => _flyoutsOpen++;
-        SubOptionsFlyout.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
+        SubOptionsFlyout.Closed += (_, _) =>
+        {
+            _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+            if (_subOptionsFromKeyboard) SubsButton.Focus(FocusState.Keyboard); else FocusPlayer();
+        };
     }
 
     // =================================================================== lifecycle
@@ -145,7 +172,7 @@ public sealed partial class PlayerPage : Page
         }
         catch (Exception ex)
         {
-            ShowError("Couldn't start the player: " + ex.Message + (ex is DllNotFoundException ? "\nlibmpv-2.dll is missing." : ""));
+            ShowError("The player couldn't start", ex.Message + (ex is DllNotFoundException ? "\nlibmpv-2.dll is missing." : ""), canRetry: false);
             return;
         }
 
@@ -160,7 +187,7 @@ public sealed partial class PlayerPage : Page
             catch (Exception ex)
             {
                 Log.Error("Renderer init failed", ex);
-                ShowError("Video output failed to initialize: " + ex.Message);
+                ShowError("Video output couldn't start", ex.Message + " Updating your graphics driver may help.", canRetry: false);
                 return;
             }
             FocusPlayer();
@@ -296,8 +323,12 @@ public sealed partial class PlayerPage : Page
 
     // =================================================================== item loading
 
+    private BaseItemDto? _retryItem;
+
     private async Task StartItemAsync(BaseItemDto requested, long? startTicks, string? mediaSourceId)
     {
+        if (_retryItem?.Id != requested.Id) _lastKnownPos = 0;
+        _retryItem = requested;
         _itemCts.Cancel();
         _itemCts = new CancellationTokenSource();
         var ct = _itemCts.Token;
@@ -348,16 +379,12 @@ public sealed partial class PlayerPage : Page
         catch (Exception ex)
         {
             Log.Error("Starting playback failed", ex);
-            ShowError(ex.Message);
+            ShowError("Couldn't start this video", ex is System.Net.Http.HttpRequestException or JellyfinException
+                ? "The server didn't respond. Check that it's running and this PC is online." : ex.Message, canRetry: true);
         }
     }
 
-    private static long ResumeTicks(BaseItemDto item)
-    {
-        long pos = item.UserData?.PlaybackPositionTicks ?? 0;
-        if (pos <= 0 || item.RunTimeTicks is not long total || total <= 0) return pos;
-        return pos > total * 0.95 ? 0 : pos;
-    }
+    private static long ResumeTicks(BaseItemDto item) => ItemViewModel.ResumeTicks(item);
 
     private static string TitleFor(BaseItemDto i) => i.IsEpisode ? $"{i.SeriesName} {ItemViewModel.EpisodeCode(i)} – {i.Name}" : i.Name ?? "";
 
@@ -385,6 +412,7 @@ public sealed partial class PlayerPage : Page
         _fileLoaded = true;
         ApplySubPos();
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_MENU") is { Length: > 0 } devMenu) _ = DevOpenMenuAsync(devMenu);
+        else _ = DevSignalPlayingAsync();
         _mpv.SetProperty("force-media-title", TitleFor(_item));
         var ct = _itemCts.Token;
         var item = _item;
@@ -429,6 +457,11 @@ public sealed partial class PlayerPage : Page
             Log.Info($"Loaded {externals.Count} server subtitle(s) in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
 
         RebuildSegments(); // server subtitles can confirm/deny intro and credits chapters
+
+        // Subtitles downloaded from the detail page that couldn't be saved to Jellyfin: load them for this session.
+        var pending = App.Subtitles.LocalFor(item.Id);
+        for (int i = 0; i < pending.Count; i++) AddSubtitle(pending[i], select: i == pending.Count - 1);
+        if (pending.Count > 0) _userChangedSubs = true;
 
         // 3) Only now (everything known) decide whether anything needs downloading, so nothing gets downloaded twice.
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
@@ -564,7 +597,7 @@ public sealed partial class PlayerPage : Page
     {
         if (reason == MpvEndFileReason.Error)
         {
-            ShowError("Playback failed: " + MpvNative.Error(error) + ". The file may be unreachable or in an unsupported format.");
+            ShowError("Playback stopped", $"The video couldn't be read ({MpvNative.Error(error)}). The connection may have dropped, or the file is in a format this player can't decode.", canRetry: true);
         }
     }
 
@@ -693,6 +726,7 @@ public sealed partial class PlayerPage : Page
             if (chapters.Count != _chapters.Count) { _chapters = chapters; DrawChapters(); RebuildSegments(); }
         }
 
+        if (pos > 1) _lastKnownPos = pos;
         UpdateSegments(pos, dur);
 
         if (_fileLoaded && !_stopped)
@@ -1131,7 +1165,8 @@ public sealed partial class PlayerPage : Page
         menu.Items.Add(new MenuFlyoutSeparator());
         var options = new MenuFlyoutItem { Text = "Subtitle options…", Icon = new FontIcon { Glyph = "\uE8D2" } };
         ToolTipService.SetToolTip(options, "Timing, size, position and styling");
-        options.Click += (_, _) => DispatcherQueue.TryEnqueue(() => SubOptionsFlyout.ShowAt(SubsButton));
+        bool menuFromKeyboard = SubsButton.FocusState == FocusState.Keyboard;
+        options.Click += (_, _) => DispatcherQueue.TryEnqueue(() => ShowSubOptions(menuFromKeyboard));
         menu.Items.Add(options);
         var download = new MenuFlyoutItem { Text = "Download subtitles…", Icon = new FontIcon { Glyph = "" } };
         download.Click += async (_, _) => await OpenSubtitleSearchAsync();
@@ -1208,9 +1243,16 @@ public sealed partial class PlayerPage : Page
         for (int i = 0; i < 30; i++)
         {
             await Task.Delay(i == 0 ? 1500 : 1000);
-            if (_flyoutsOpen > 0) continue;
+            if (_flyoutsOpen > 0) { if (i >= 1) App.DevReady("player-menu"); continue; }
             OpenDevMenu(which);
         }
+    }
+
+    private async Task DevSignalPlayingAsync()
+    {
+        // Give the first frames and the overlay a moment to render before screenshot tooling captures.
+        await Task.Delay(2500);
+        App.DevReady("player");
     }
 
     private void OpenDevMenu(string which)
@@ -1224,7 +1266,7 @@ public sealed partial class PlayerPage : Page
                     case "audio": AudioButton_Click(AudioButton, new RoutedEventArgs()); break;
                     case "subs": SubsButton_Click(SubsButton, new RoutedEventArgs()); break;
                     case "speed": SpeedButton_Click(SpeedButton, new RoutedEventArgs()); break;
-                    case "suboptions": SubOptionsFlyout.ShowAt(SubsButton); break;
+                    case "suboptions": ShowSubOptions(false); break;
                     case "volume": VolumeFlyout.ShowAt(VolumeButton); break;
                 }
             }
@@ -1236,6 +1278,29 @@ public sealed partial class PlayerPage : Page
 
     private bool _subOptionsInit;
 
+    /// <summary>
+    /// Opens subtitle options at the top right of the picture, where they don't cover the dialogue being tuned.
+    /// </summary>
+    private void ShowSubOptions(bool fromKeyboard)
+    {
+        _subOptionsFromKeyboard = fromKeyboard;
+        double x = Math.Max(16, Overlay.ActualWidth - 24);
+        SubOptionsFlyout.ShowAt(Overlay, new FlyoutShowOptions
+        {
+            Position = new Windows.Foundation.Point(x, 76),
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
+            ShowMode = FlyoutShowMode.Standard,
+        });
+    }
+
+    private void UpdateSubOptionHeaders()
+    {
+        // ValueChanged also fires while the page is still being built, before both sliders exist.
+        if (SubScaleSlider == null || SubPosSlider == null) return;
+        SubScaleSlider.Header = FormattableString.Invariant($"Size: {SubScaleSlider.Value:0.00}×");
+        SubPosSlider.Header = $"Raise subtitles: {SubPosSlider.Value:0} %";
+    }
+
     private void SubOptions_Opened(object sender, object e)
     {
         if (_mpv == null) return;
@@ -1245,6 +1310,7 @@ public sealed partial class PlayerPage : Page
         SubPosSlider.Value = 100 - _userSubPos;
         var ov = _mpv.GetString("sub-ass-override") ?? "scale";
         AssOverrideBox.SelectedItem = AssOverrideBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == ov) ?? AssOverrideBox.Items[1];
+        UpdateSubOptionHeaders();
         _subOptionsInit = false;
     }
 
@@ -1257,9 +1323,14 @@ public sealed partial class PlayerPage : Page
         SubDelayText.Text = FormattableString.Invariant($"Delay: {v:+0.0;-0.0;0.0} s");
     }
 
-    private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e) { if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue); }
+    private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateSubOptionHeaders();
+        if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue);
+    }
     private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e)
     {
+        UpdateSubOptionHeaders();
         if (_subOptionsInit) return;
         _userSubPos = 100 - Math.Round(e.NewValue);
         ApplySubPos();
@@ -1380,13 +1451,27 @@ public sealed partial class PlayerPage : Page
     }
 
 
-    private void ShowError(string message)
+    private void ShowError(string title, string message, bool canRetry)
     {
         _loading = false;
         BufferingRing.IsActive = false;
+        ErrorTitle.Text = title;
         ErrorText.Text = message;
+        ErrorRetry.Visibility = canRetry && _retryItem != null ? Visibility.Visible : Visibility.Collapsed;
+        if (ErrorRetry.Visibility == Visibility.Visible) ErrorRetry.Focus(FocusState.Programmatic);
         ErrorPanel.Visibility = Visibility.Visible;
         SetControlsVisible(true);
+    }
+
+    /// <summary>Starts the same item again from the last position that was playing.</summary>
+    private async void ErrorRetry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_retryItem == null) return;
+        ErrorPanel.Visibility = Visibility.Collapsed;
+        BufferingRing.IsActive = true;
+        long? start = _lastKnownPos > 1 ? (long)(_lastKnownPos * TicksPerSecond) : null;
+        await StartItemAsync(_retryItem, start, _source?.Id);
+        FocusPlayer();
     }
 
     private static int GetRefreshRate()

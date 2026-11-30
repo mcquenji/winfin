@@ -109,6 +109,9 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
 
     private string LanguageName(string code3) => Languages.DisplayName(code3);
 
+    /// <summary>Opened from the player (it passes the stream), rather than from a detail page.</summary>
+    private bool InPlayer => _streamUrl != null;
+
     private async Task SearchAsync()
     {
         _cts?.Cancel();
@@ -129,7 +132,8 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
             _search.IsEnabled = true;
             SetStatus("");
             ShowEmpty("", "No subtitle providers are turned on",
-                "Turn on the Jellyfin server, Jimaku, OpenSubtitles or SubDL in Settings to search for subtitles.", settings: true);
+                InPlayer ? "Turn on the Jellyfin server, Jimaku, OpenSubtitles or SubDL in Settings → Subtitle downloads (after this episode)."
+                         : "Turn on the Jellyfin server, Jimaku, OpenSubtitles or SubDL in Settings to search for subtitles.", settings: true);
             return;
         }
 
@@ -164,7 +168,8 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
             SetStatus(all.Count == 0 ? "" : $"{all.Count} {langName} result{(all.Count == 1 ? "" : "s")} from {providers} provider{(providers == 1 ? "" : "s")}, best matches first. Pick one to download.");
             if (all.Count == 0)
                 ShowEmpty("", $"No {langName} subtitles found",
-                    "Try another language, or turn on more providers in Settings.", chooseLanguage: true, settings: true);
+                    InPlayer ? "Try another language. More providers can be turned on in Settings → Subtitle downloads."
+                             : "Try another language, or turn on more providers in Settings.", chooseLanguage: true, settings: true);
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -175,7 +180,7 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         }
         finally
         {
-            if (!cts.IsCancellationRequested) { _progress.Visibility = Visibility.Collapsed; _search.IsEnabled = true; }
+            if (!cts.IsCancellationRequested) { _progress.Visibility = Visibility.Collapsed; _search.IsEnabled = true; App.DevReady("subs"); }
         }
     }
 
@@ -203,10 +208,11 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
             b.Click += (_, _) => { _language.Focus(FocusState.Keyboard); _language.IsDropDownOpen = true; };
             _emptyActions.Children.Add(b);
         }
-        if (settings)
+        // From the player this would end playback, so there it's only mentioned in the text.
+        if (settings && !InPlayer)
         {
-            var b = new Button { Content = "Subtitle settings" };
-            b.Click += (_, _) => { Hide(); App.Window.OpenSettings(); };
+            var b = new Button { Content = "Subtitle download settings" };
+            b.Click += (_, _) => { Hide(); App.Window.OpenSettings("Downloads"); };
             _emptyActions.Children.Add(b);
         }
         _empty.Visibility = Visibility.Visible;
@@ -227,10 +233,12 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         if (c.MachineTranslated) head.Children.Add(Badge("Machine translated"));
         sp.Children.Add(head);
 
-        // Line 2: the release name, which is how people tell versions apart.
+        // Line 2: the release name, which is how people tell versions apart (two lines before it trims).
         sp.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(c.Name) ? "(unnamed)" : c.Name,
+            TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
@@ -246,7 +254,13 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
 
         ToolTipService.SetToolTip(sp, c.Name);
         var row = new ListViewItem { Content = sp, Tag = c, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"{c.LanguageName} from {c.ProviderName}{(c.HashMatch ? ", exact file match" : best ? ", best match" : "")}: {c.Name}");
+        var flags = new List<string>();
+        if (c.HashMatch) flags.Add("exact file match"); else if (best) flags.Add("best match");
+        if (c.HearingImpaired) flags.Add("SDH");
+        if (c.Forced) flags.Add("forced");
+        if (c.MachineTranslated) flags.Add("machine translated");
+        if (c.Format != null) flags.Add(c.Format.ToUpperInvariant());
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"{c.LanguageName} from {c.ProviderName}{(flags.Count > 0 ? ", " + string.Join(", ", flags) : "")}: {c.Name}");
         return row;
     }
 
@@ -288,8 +302,12 @@ public sealed partial class SubtitleSearchDialog : ContentDialog
         try
         {
             Result = await App.Subtitles.DownloadAsync(c, _ctx, CancellationToken.None);
-            if (Result.UploadError != null) App.Window.ShowMessage("Subtitle loaded", Result.UploadError, InfoBarSeverity.Warning);
-            else App.Window.ShowMessage("Subtitle added", Result.UploadedToJellyfin ? "Downloaded and saved to Jellyfin." : "Downloaded.", InfoBarSeverity.Success);
+            if (!Result.UploadedToJellyfin && !InPlayer) App.Subtitles.RememberLocal(_item.Id, Result);
+            string where = Result.UploadedToJellyfin ? "Saved to Jellyfin, so every app can use it."
+                : InPlayer ? "Loaded for this playback (not saved to Jellyfin)."
+                : "It loads automatically when you play this in Winfin (not saved to Jellyfin).";
+            if (Result.UploadError != null) App.Window.ShowMessage("Subtitle downloaded", $"{where} Couldn't save it to Jellyfin: {Result.UploadError}", InfoBarSeverity.Warning);
+            else App.Window.ShowMessage("Subtitle added", where, InfoBarSeverity.Success);
             args.Cancel = false;
         }
         catch (Exception e)
