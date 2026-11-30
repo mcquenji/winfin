@@ -6,13 +6,17 @@
     Background="Transparent">
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Sections" Margin="{StaticResource PageMargin}">
-                <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" />
+            <StackPanel Margin="{StaticResource PageMargin}">
+                <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="SummaryText" Margin="0,4,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel x:Name="Sections" />
                 <StackPanel x:Name="EmptyText" Visibility="Collapsed" Margin="0,96,0,0" Spacing="8" HorizontalAlignment="Center" MaxWidth="420">
                     <FontIcon Glyph="&#xE721;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
-                    <TextBlock Text="No results" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyTitle" Text="No results" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                     <TextBlock Text="Check the spelling, or try a shorter or different search." TextWrapping="Wrap" TextAlignment="Center"
                                HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button Content="Edit search" HorizontalAlignment="Center" Margin="0,8,0,0" Click="EditSearch_Click" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

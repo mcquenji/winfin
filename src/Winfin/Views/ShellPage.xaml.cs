@@ -124,6 +124,7 @@ public sealed partial class ShellPage : Page
     private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
         App.Window.UpdateChrome();
+        if (e.SourcePageType != typeof(SearchPage)) App.Window.SetSearchText("");
         // Keep nav selection in sync with back navigation.
         if (e.SourcePageType == typeof(HomePage)) Nav.SelectedItem = Nav.MenuItems[0];
         else if (e.SourcePageType == typeof(SettingsPage)) Nav.SelectedItem = Nav.SettingsItem;

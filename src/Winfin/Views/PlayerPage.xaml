@@ -16,6 +16,30 @@
             <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
             <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#59FFFFFF" />
+            <!-- Opened from the subtitle menu ("Subtitle options…"), anchored to the subtitles button. -->
+            <Flyout x:Key="SubOptionsFlyout" x:Name="SubOptionsFlyout" Placement="Top" Opened="SubOptions_Opened">
+                <StackPanel Width="300" Spacing="12">
+                    <TextBlock Text="Subtitle options" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="SubDelayText" Text="Delay: 0.0 s" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="−0.5" Click="SubDelay_Click" Tag="-0.5" AutomationProperties.Name="Show subtitles 0.5 seconds earlier" />
+                            <Button Content="−0.1" Click="SubDelay_Click" Tag="-0.1" AutomationProperties.Name="Show subtitles 0.1 seconds earlier" />
+                            <Button Content="Reset" Click="SubDelay_Click" Tag="0" AutomationProperties.Name="Reset subtitle delay" />
+                            <Button Content="+0.1" Click="SubDelay_Click" Tag="0.1" AutomationProperties.Name="Show subtitles 0.1 seconds later" />
+                            <Button Content="+0.5" Click="SubDelay_Click" Tag="0.5" AutomationProperties.Name="Show subtitles 0.5 seconds later" />
+                        </StackPanel>
+                        <TextBlock Text="Z / X adjust the delay while watching." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Slider x:Name="SubScaleSlider" Header="Size" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" ValueChanged="SubScale_Changed" />
+                    <Slider x:Name="SubPosSlider" Header="Raise subtitles (signs and top lines stay put)" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="SubPos_Changed" />
+                    <ComboBox x:Name="AssOverrideBox" Header="Styled (ASS) subtitles" HorizontalAlignment="Stretch" SelectionChanged="AssOverride_Changed">
+                        <ComboBoxItem Content="Keep original styling" Tag="no" />
+                        <ComboBoxItem Content="Original styling, scaled" Tag="scale" />
+                        <ComboBoxItem Content="Override with my style" Tag="force" />
+                    </ComboBox>
+                </StackPanel>
+            </Flyout>
         </Grid.Resources>
 
         <SwapChainPanel x:Name="VideoPanel" Tapped="Video_Tapped" DoubleTapped="Video_DoubleTapped" PointerWheelChanged="Video_PointerWheelChanged" />
@@ -48,7 +72,7 @@
                     </LinearGradientBrush>
                 </Grid.Background>
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                    <Button Style="{StaticResource PlayerButtonStyle}" Click="Back_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Back (Esc)">
+                    <Button Style="{StaticResource PlayerButtonStyle}" Click="Back_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Back (Esc)" AutomationProperties.Name="Back">
                         <FontIcon Glyph="&#xE72B;" FontSize="18" />
                     </Button>
                     <StackPanel VerticalAlignment="Center">
@@ -85,11 +109,12 @@
             </StackPanel>
 
             <!-- Bottom bar -->
-            <Grid x:Name="BottomBar" Grid.Row="2" Padding="24,56,24,14">
+            <Grid x:Name="BottomBar" Grid.Row="2" Padding="24,72,24,14">
                 <Grid.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#00000000" />
-                        <GradientStop Offset="1" Color="#D0000000" />
+                        <GradientStop Offset="0.45" Color="#99000000" />
+                        <GradientStop Offset="1" Color="#E6000000" />
                     </LinearGradientBrush>
                 </Grid.Background>
                 <Grid.RowDefinitions>
@@ -100,8 +125,8 @@
                 <!-- Seek bar with chapter ticks + trickplay preview -->
                 <Grid x:Name="SeekArea" Margin="0,0,0,4">
                     <Canvas x:Name="ChapterCanvas" Height="4" VerticalAlignment="Center" IsHitTestVisible="False" Margin="10,0" />
-                    <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" StepFrequency="0.1" IsThumbToolTipEnabled="False" IsTabStop="False"
-                            AllowFocusOnInteraction="False" ValueChanged="SeekSlider_ValueChanged"
+                    <Slider x:Name="SeekSlider" Minimum="0" Maximum="1" StepFrequency="0.1" SmallChange="5" LargeChange="30" IsThumbToolTipEnabled="False"
+                            AllowFocusOnInteraction="False" ValueChanged="SeekSlider_ValueChanged" AutomationProperties.Name="Seek"
                             PointerMoved="SeekSlider_PointerMoved" PointerExited="SeekSlider_PointerExited" />
                     <Canvas x:Name="PreviewCanvas" IsHitTestVisible="False">
                         <Border x:Name="PreviewBox" Visibility="Collapsed" CornerRadius="6" BorderBrush="#66FFFFFF" BorderThickness="1" Background="#E6101010">
@@ -116,32 +141,36 @@
                     </Canvas>
                 </Grid>
 
-                <Grid Grid.Row="1">
+                <Grid Grid.Row="1" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                        <Button x:Name="PrevButton" Style="{StaticResource PlayerButtonStyle}" Click="Prev_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Previous episode (P)">
+                        <Button x:Name="PrevButton" Style="{StaticResource PlayerButtonStyle}" Click="Prev_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Previous episode (P)" AutomationProperties.Name="Previous episode">
                             <FontIcon Glyph="&#xE892;" FontSize="16" />
                         </Button>
-                        <Button Style="{StaticResource PlayerButtonStyle}" Click="SeekBack_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Back 10 s">
+                        <Button x:Name="SeekBackButton" Style="{StaticResource PlayerButtonStyle}" Click="SeekBack_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Back 10 s" AutomationProperties.Name="Back 10 seconds">
                             <FontIcon Glyph="&#xED3C;" FontSize="18" />
                         </Button>
-                        <Button x:Name="PlayPauseButton" Style="{StaticResource PlayerButtonStyle}" Width="52" Height="48" Click="PlayPause_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Play/Pause (Space)">
+                        <Button x:Name="PlayPauseButton" Style="{StaticResource PlayerButtonStyle}" Width="52" Height="48" Click="PlayPause_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Pause (Space)" AutomationProperties.Name="Pause">
                             <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE769;" FontSize="24" />
                         </Button>
-                        <Button Style="{StaticResource PlayerButtonStyle}" Click="SeekForward_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Forward 30 s">
+                        <Button x:Name="SeekForwardButton" Style="{StaticResource PlayerButtonStyle}" Click="SeekForward_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Forward 30 s" AutomationProperties.Name="Forward 30 seconds">
                             <FontIcon Glyph="&#xED3D;" FontSize="18" />
                         </Button>
-                        <Button x:Name="NextButton" Style="{StaticResource PlayerButtonStyle}" Click="Next_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Next episode (N)">
+                        <Button x:Name="NextButton" Style="{StaticResource PlayerButtonStyle}" Click="Next_Click" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Next episode (N)" AutomationProperties.Name="Next episode">
                             <FontIcon Glyph="&#xE893;" FontSize="16" />
                         </Button>
-                        <Button x:Name="VolumeButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Volume (↑/↓, M to mute)">
+                        <Button x:Name="VolumeButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Volume (↑/↓, M to mute)" AutomationProperties.Name="Volume">
                             <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="18" />
                             <Button.Flyout>
                                 <Flyout x:Name="VolumeFlyout" Placement="Top">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <ToggleButton x:Name="MuteToggle" Click="Mute_Click" AllowFocusOnInteraction="False">
+                                        <ToggleButton x:Name="MuteToggle" Click="Mute_Click" AutomationProperties.Name="Mute" ToolTipService.ToolTip="Mute (M)">
                                             <FontIcon Glyph="&#xE74F;" FontSize="16" />
                                         </ToggleButton>
-                                        <Slider x:Name="VolumeSlider" Width="180" Minimum="0" Maximum="150" StepFrequency="1" ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" />
+                                        <Slider x:Name="VolumeSlider" Width="180" Minimum="0" Maximum="150" StepFrequency="1" ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
                                     </StackPanel>
                                 </Flyout>
                             </Button.Flyout>
@@ -149,48 +178,25 @@
                         <TextBlock x:Name="TimeText" Foreground="White" VerticalAlignment="Center" Margin="12,0,0,0" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock x:Name="EndsAtText" Foreground="#AAFFFFFF" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <Button x:Name="AudioButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Audio (A)" Click="AudioButton_Click">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock x:Name="EndsAtText" Foreground="#CCFFFFFF" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Button x:Name="AudioButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Audio track (A cycles through them)" Click="AudioButton_Click" AutomationProperties.Name="Audio track">
                             <FontIcon Glyph="&#xE8D6;" FontSize="18" />
                         </Button>
-                        <Button x:Name="SubsButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Subtitles (S)" Click="SubsButton_Click">
+                        <Button x:Name="SubsButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Subtitles (S cycles through them)" Click="SubsButton_Click" AutomationProperties.Name="Subtitles">
                             <FontIcon Glyph="&#xED1E;" FontSize="18" />
                         </Button>
-                        <Button x:Name="SubOptionsButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Subtitle timing &amp; size">
-                            <FontIcon Glyph="&#xE8D2;" FontSize="18" />
-                            <Button.Flyout>
-                                <Flyout x:Name="SubOptionsFlyout" Placement="Top" Opened="SubOptions_Opened">
-                                    <StackPanel Width="300" Spacing="12">
-                                        <TextBlock Text="Subtitle options" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <StackPanel Spacing="4">
-                                            <TextBlock x:Name="SubDelayText" Text="Delay: 0.0 s" />
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Button Content="−0.5" Click="SubDelay_Click" Tag="-0.5" AllowFocusOnInteraction="False" />
-                                                <Button Content="−0.1" Click="SubDelay_Click" Tag="-0.1" AllowFocusOnInteraction="False" />
-                                                <Button Content="Reset" Click="SubDelay_Click" Tag="0" AllowFocusOnInteraction="False" />
-                                                <Button Content="+0.1" Click="SubDelay_Click" Tag="0.1" AllowFocusOnInteraction="False" />
-                                                <Button Content="+0.5" Click="SubDelay_Click" Tag="0.5" AllowFocusOnInteraction="False" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <Slider x:Name="SubScaleSlider" Header="Size" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" ValueChanged="SubScale_Changed" />
-                                        <Slider x:Name="SubPosSlider" Header="Raise subtitles (signs and top lines stay put)" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="SubPos_Changed" />
-                                        <ComboBox x:Name="AssOverrideBox" Header="Styled (ASS) subtitles" HorizontalAlignment="Stretch" SelectionChanged="AssOverride_Changed">
-                                            <ComboBoxItem Content="Keep original styling" Tag="no" />
-                                            <ComboBoxItem Content="Original styling, scaled" Tag="scale" />
-                                            <ComboBoxItem Content="Override with my style" Tag="force" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                        <Button x:Name="SpeedButton" Style="{StaticResource PlayerButtonStyle}" Width="56" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Playback speed" Click="SpeedButton_Click">
+                        <Button x:Name="SpeedButton" Style="{StaticResource PlayerButtonStyle}" Width="56" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Playback speed ([ / ])" Click="SpeedButton_Click" AutomationProperties.Name="Playback speed">
                             <TextBlock x:Name="SpeedText" Text="1×" FontWeight="SemiBold" />
                         </Button>
-                        <Button Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Statistics (I)" Click="Stats_Click">
+                        <Button x:Name="StatsButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Statistics (I)" Click="Stats_Click" AutomationProperties.Name="Statistics">
                             <FontIcon Glyph="&#xE9D9;" FontSize="18" />
                         </Button>
-                        <Button Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Fullscreen (F)" Click="Fullscreen_Click">
+                        <!-- Compact windows: speed and statistics move in here. -->
+                        <Button x:Name="MoreButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" Visibility="Collapsed" ToolTipService.ToolTip="More" Click="More_Click" AutomationProperties.Name="More options">
+                            <FontIcon Glyph="&#xE712;" FontSize="18" />
+                        </Button>
+                        <Button x:Name="FullscreenButton" Style="{StaticResource PlayerButtonStyle}" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Fullscreen (F)" Click="Fullscreen_Click" AutomationProperties.Name="Fullscreen">
                             <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="18" />
                         </Button>
                     </StackPanel>

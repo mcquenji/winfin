@@ -31,8 +31,27 @@ public sealed partial class MainWindow : Window
         App.Settings.Changed += ApplyTheme;
         Closed += (_, _) => App.Settings.SaveNow();
 
+        // Ctrl+F / Ctrl+E jump to search from anywhere in the library (not in the player, which has its own keys).
+        foreach (var key in new[] { Windows.System.VirtualKey.F, Windows.System.VirtualKey.E })
+        {
+            var accel = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+            accel.Invoked += (_, a) => { if (RootFrame.Content is ShellPage) { FocusSearch(selectAll: true); a.Handled = true; } };
+            Root.KeyboardAccelerators.Add(accel);
+        }
+        Root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+
 
     }
+
+    /// <summary>Puts the window at the bottom of the z-order without activating it (background test runs).</summary>
+    public void SendToBack()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        SetWindowPos(hwnd, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE | NOMOVE | NOACTIVATE */);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 
     public void ApplyTheme()
     {
@@ -130,6 +149,12 @@ public sealed partial class MainWindow : Window
         Shell?.ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo());
     }
 
+    public void OpenSettings()
+    {
+        if (RootFrame.Content is PlayerPage) ClosePlayer();
+        Shell?.ContentFrame.Navigate(typeof(SettingsPage), null, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
+    }
+
     public void OpenPlayer(PlayRequest request)
     {
         RootFrame.Navigate(typeof(PlayerPage), request, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
@@ -183,7 +208,18 @@ public sealed partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(args.QueryText)) Navigate(typeof(SearchPage), args.QueryText.Trim());
     }
 
-    public void FocusSearch() => SearchBox.Focus(FocusState.Keyboard);
+    public void FocusSearch(bool selectAll = false)
+    {
+        if (SearchBox.Visibility != Visibility.Visible) return;
+        SearchBox.Focus(FocusState.Keyboard);
+        if (selectAll && Shelf.FindChild<TextBox>(SearchBox) is TextBox box) box.SelectAll();
+    }
+
+    /// <summary>Keeps the search field showing the query of the results on screen, so it can be refined in place.</summary>
+    public void SetSearchText(string text)
+    {
+        if (SearchBox.Text != text) SearchBox.Text = text;
+    }
 
     // ------------------------------------------------------------------ fullscreen
 

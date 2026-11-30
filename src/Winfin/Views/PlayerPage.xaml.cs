@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -68,6 +69,36 @@ public sealed partial class PlayerPage : Page
     private DateTime? _upNextDeadline;
     private CancellationTokenSource? _toastCts;
     private int _flyoutsOpen;
+    private bool _overlayKeyboardFocus;
+    private bool? _shownPaused;
+    private bool _compact;
+
+    /// <summary>
+    /// Narrow windows keep play, time, volume, audio, subtitles and fullscreen; speed and statistics move into a
+    /// "More" menu, and below ~560 px the skip and episode buttons go too (keys still work).
+    /// </summary>
+    private void UpdateCompactLayout(double width)
+    {
+        bool compact = width < 820, tiny = width < 560;
+        _compact = compact;
+        EndsAtText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SpeedButton.Visibility = StatsButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        MoreButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        SeekBackButton.Visibility = SeekForwardButton.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+        PrevButton.Visibility = NextButton.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = NewMenu(MoreButton);
+        var speed = new MenuFlyoutSubItem { Text = $"Playback speed ({SpeedText.Text})", Icon = new FontIcon { Glyph = "\uEC4A" } };
+        foreach (var item in SpeedItems()) speed.Items.Add(item);
+        menu.Items.Add(speed);
+        var stats = new MenuFlyoutItem { Text = "Statistics", Icon = new FontIcon { Glyph = "\uE9D9" }, KeyboardAcceleratorTextOverride = "I" };
+        stats.Click += Stats_Click;
+        menu.Items.Add(stats);
+        menu.ShowAt(MoreButton);
+    }
 
     public PlayerPage()
     {
@@ -82,9 +113,16 @@ public sealed partial class PlayerPage : Page
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekArea.SizeChanged += (_, _) => DrawChapters();
-        Root.SizeChanged += (_, _) => ApplySubPos();
-        Popups.Acrylic(VolumeFlyout);
-        Popups.Acrylic(SubOptionsFlyout);
+        Root.SizeChanged += (_, e) => { ApplySubPos(); UpdateCompactLayout(e.NewSize.Width); };
+        // Keyboard users: tabbing into the controls shows them and keeps them up while a control has focus.
+        Overlay.GotFocus += (_, e) =>
+        {
+            _overlayKeyboardFocus = e.OriginalSource is Control { FocusState: FocusState.Keyboard };
+            if (_overlayKeyboardFocus) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
+        };
+        Overlay.LostFocus += (_, _) => _overlayKeyboardFocus = false;
+        Popups.Themed(VolumeFlyout);
+        Popups.Themed(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
         VolumeFlyout.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
         SubOptionsFlyout.Opened += (_, _) => _flyoutsOpen++;
@@ -98,7 +136,7 @@ public sealed partial class PlayerPage : Page
         if (e.Parameter is not PlayRequest req) return;
         App.Window.FullscreenChanged += OnFullscreenChanged;
         App.Window.Closed += Window_Closed;
-        if (S.StartFullscreen) App.Window.SetFullscreen(true);
+        if (S.StartFullscreen && !App.DevBackground) App.Window.SetFullscreen(true);
         OnFullscreenChanged();
 
         try
@@ -127,7 +165,7 @@ public sealed partial class PlayerPage : Page
             }
             FocusPlayer();
             _timer.Start();
-            StartMediaSession();
+            if (!App.DevBackground) StartMediaSession();
             _ = StartItemAsync(req.Item, req.StartTicks, req.MediaSourceId);
         }
 
@@ -616,7 +654,14 @@ public sealed partial class PlayerPage : Page
         double pos = mpv.TimePos, dur = mpv.Duration;
         BufferingRing.IsActive = _loading || mpv.PausedForCache;
         BufferingRing.Visibility = BufferingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        PlayPauseIcon.Glyph = mpv.Paused ? "" : "";
+        if (_shownPaused != mpv.Paused)
+        {
+            _shownPaused = mpv.Paused;
+            PlayPauseIcon.Glyph = mpv.Paused ? "" : "";
+            var label = mpv.Paused ? "Play" : "Pause";
+            ToolTipService.SetToolTip(PlayPauseButton, label + " (Space)");
+            AutomationProperties.SetName(PlayPauseButton, label);
+        }
         VolumeIcon.Glyph = mpv.Muted ? "" : mpv.Volume < 1 ? "" : mpv.Volume < 34 ? "" : mpv.Volume < 67 ? "" : "";
         SpeedText.Text = mpv.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
         if (_media != null && _fileLoaded)
@@ -658,7 +703,7 @@ public sealed partial class PlayerPage : Page
         }
 
         // Auto-hide controls + cursor.
-        bool shouldHide = !KeepControls && !mpv.Paused && _fileLoaded && _flyoutsOpen == 0 && !_dragging
+        bool shouldHide = !KeepControls && !mpv.Paused && _fileLoaded && _flyoutsOpen == 0 && !_dragging && !_overlayKeyboardFocus
                           && DateTime.UtcNow - _lastPointerMove > TimeSpan.FromSeconds(3) && UpNextCard.Visibility != Visibility.Visible;
         SetControlsVisible(!shouldHide);
     }
@@ -985,22 +1030,51 @@ public sealed partial class PlayerPage : Page
 
     // =================================================================== track menus
 
-    private MenuFlyout NewMenu()
+    /// <summary>A player menu. When it was opened from the keyboard, focus goes back to its button on close.</summary>
+    private MenuFlyout NewMenu(Control owner)
     {
-        var menu = Popups.Acrylic(new MenuFlyout { Placement = FlyoutPlacementMode.Top });
+        var menu = Popups.Themed(new MenuFlyout { Placement = FlyoutPlacementMode.Top });
+        bool fromKeyboard = owner.FocusState == FocusState.Keyboard;
         menu.Opened += (_, _) => _flyoutsOpen++;
-        menu.Closed += (_, _) => { _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1); FocusPlayer(); };
+        menu.Closed += (_, _) =>
+        {
+            _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
+            if (fromKeyboard) owner.Focus(FocusState.Keyboard); else FocusPlayer();
+        };
         return menu;
+    }
+
+    /// <summary>"English · Full dialogue", then the track's own title when it adds something (e.g. a release group).</summary>
+    private static string SubtitleMenuText(MpvTrack t)
+    {
+        var purpose = t.IsSigns ? "Signs & songs" : t.IsCommentary ? "Commentary" : t.IsHearingImpaired ? "SDH" : "Full dialogue";
+        var text = $"{Languages.DisplayName(t.Lang)} · {purpose}";
+        var title = t.Title?.Trim();
+        if (!string.IsNullOrEmpty(title) && !string.Equals(title, Languages.DisplayName(t.Lang), StringComparison.OrdinalIgnoreCase)
+            && !System.Text.RegularExpressions.Regex.IsMatch(title, @".(?:srt|ass|ssa|vtt|sub|sup|idx)$|^[0-9a-f_-]{12,}", System.Text.RegularExpressions.RegexOptions.IgnoreCase) // file names / hashes
+            && !System.Text.RegularExpressions.Regex.IsMatch(title, @"^(?:[\p{L} ]+?\s*[-–:,(\[]?\s*)?(?:full|dialog(?:ue)?s?|signs?|songs?|&|and|forced|sdh|cc|hi|subs?|subtitles?|[\s\-–:,()\[\]&/])+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            text += $"  ({title})";
+        return text;
+    }
+
+    private static string TrackDetails(MpvTrack t)
+    {
+        var parts = new List<string>();
+        if (t.Codec != null) parts.Add(MpvTrack.CodecName(t.Codec));
+        if (t.Type == "audio" && t.Channels is int c) parts.Add(c switch { 1 => "Mono", 2 => "Stereo", 6 => "5.1", 8 => "7.1", _ => $"{c} ch" });
+        if (t.External) parts.Add("External");
+        return string.Join(" · ", parts);
     }
 
     private void AudioButton_Click(object sender, RoutedEventArgs e)
     {
         if (_mpv == null) return;
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
-        var menu = NewMenu();
+        var menu = NewMenu(AudioButton);
         foreach (var t in _tracks.Where(t => t.Type == "audio"))
         {
-            var item = new RadioMenuFlyoutItem { Text = t.Label + (t.Details.Length > 0 ? "   ·   " + t.Details : ""), GroupName = "audio", IsChecked = t.Selected };
+            // Technical details sit in the dimmed right-hand column so the language and name lead.
+            var item = new RadioMenuFlyoutItem { Text = t.Label + (t.IsCommentary && t.Title == null ? " · Commentary" : ""), GroupName = "audio", IsChecked = t.Selected, KeyboardAcceleratorTextOverride = TrackDetails(t) };
             item.Click += (_, _) => SelectAudio(t);
             menu.Items.Add(item);
         }
@@ -1020,7 +1094,7 @@ public sealed partial class PlayerPage : Page
         if (_mpv == null) return;
         _tracks = MpvTrack.ParseList(_mpv.GetString("track-list"));
         var subs = _tracks.Where(t => t.Type == "sub").ToList();
-        var menu = NewMenu();
+        var menu = NewMenu(SubsButton);
 
         var off = new RadioMenuFlyoutItem { Text = "Off", GroupName = "sub", IsChecked = !subs.Any(s => s.Selected && s.Id.ToString() == _mpv.Sid) };
         off.Click += (_, _) => SelectSubtitle(null);
@@ -1029,9 +1103,10 @@ public sealed partial class PlayerPage : Page
         {
             var item = new RadioMenuFlyoutItem
             {
-                Text = t.Label + (t.Details.Length > 0 ? "   ·   " + t.Details : "") + (t.IsSigns && !t.Forced ? "   ·   Signs & songs" : ""),
+                Text = SubtitleMenuText(t),
                 GroupName = "sub",
                 IsChecked = t.Id.ToString() == _mpv.Sid,
+                KeyboardAcceleratorTextOverride = TrackDetails(t),
             };
             item.Click += (_, _) => SelectSubtitle(t);
             menu.Items.Add(item);
@@ -1045,7 +1120,7 @@ public sealed partial class PlayerPage : Page
             secondary.Items.Add(secOff);
             foreach (var t in subs.Where(s => !s.IsBitmap))
             {
-                var it = new RadioMenuFlyoutItem { Text = t.Label, GroupName = "sub2", IsChecked = t.Id.ToString() == _mpv.SecondarySid };
+                var it = new RadioMenuFlyoutItem { Text = SubtitleMenuText(t), GroupName = "sub2", IsChecked = t.Id.ToString() == _mpv.SecondarySid };
                 it.Click += (_, _) => _mpv?.SetProperty("secondary-sid", t.Id.ToString());
                 secondary.Items.Add(it);
             }
@@ -1054,7 +1129,11 @@ public sealed partial class PlayerPage : Page
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        var download = new MenuFlyoutItem { Text = "Search & download subtitles…", Icon = new FontIcon { Glyph = "" } };
+        var options = new MenuFlyoutItem { Text = "Subtitle options…", Icon = new FontIcon { Glyph = "\uE8D2" } };
+        ToolTipService.SetToolTip(options, "Timing, size, position and styling");
+        options.Click += (_, _) => DispatcherQueue.TryEnqueue(() => SubOptionsFlyout.ShowAt(SubsButton));
+        menu.Items.Add(options);
+        var download = new MenuFlyoutItem { Text = "Download subtitles…", Icon = new FontIcon { Glyph = "" } };
         download.Click += async (_, _) => await OpenSubtitleSearchAsync();
         menu.Items.Add(download);
         menu.ShowAt(SubsButton);
@@ -1107,20 +1186,35 @@ public sealed partial class PlayerPage : Page
 
     private void SpeedButton_Click(object sender, RoutedEventArgs e)
     {
-        var menu = NewMenu();
+        var menu = NewMenu(SpeedButton);
+        foreach (var item in SpeedItems()) menu.Items.Add(item);
+        menu.ShowAt(SpeedButton);
+    }
+
+    private IEnumerable<MenuFlyoutItemBase> SpeedItems()
+    {
         foreach (var sp in new[] { 0.5, 0.75, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0 })
         {
-            var item = new RadioMenuFlyoutItem { Text = sp.ToString("0.##", CultureInfo.InvariantCulture) + "×", GroupName = "speed", IsChecked = Math.Abs((_mpv?.Speed ?? 1) - sp) < 0.01 };
+            var item = new RadioMenuFlyoutItem { Text = sp == 1.0 ? "1× (normal)" : sp.ToString("0.##", CultureInfo.InvariantCulture) + "×", GroupName = "speed", IsChecked = Math.Abs((_mpv?.Speed ?? 1) - sp) < 0.01 };
             item.Click += (_, _) => _mpv?.SetProperty("speed", sp);
-            menu.Items.Add(item);
+            yield return item;
         }
-        menu.ShowAt(SpeedButton);
     }
 
     /// <summary>Developer hook for automated screenshots: opens one of the player menus.</summary>
     private async Task DevOpenMenuAsync(string which)
     {
-        await Task.Delay(1500);
+        // Re-opens the menu if something dismissed it (screenshot tooling moves the window around), for 30 s.
+        for (int i = 0; i < 30; i++)
+        {
+            await Task.Delay(i == 0 ? 1500 : 1000);
+            if (_flyoutsOpen > 0) continue;
+            OpenDevMenu(which);
+        }
+    }
+
+    private void OpenDevMenu(string which)
+    {
         DispatcherQueue.TryEnqueue(() =>
         {
             try
@@ -1130,7 +1224,7 @@ public sealed partial class PlayerPage : Page
                     case "audio": AudioButton_Click(AudioButton, new RoutedEventArgs()); break;
                     case "subs": SubsButton_Click(SubsButton, new RoutedEventArgs()); break;
                     case "speed": SpeedButton_Click(SpeedButton, new RoutedEventArgs()); break;
-                    case "suboptions": SubOptionsFlyout.ShowAt(SubOptionsButton); break;
+                    case "suboptions": SubOptionsFlyout.ShowAt(SubsButton); break;
                     case "volume": VolumeFlyout.ShowAt(VolumeButton); break;
                 }
             }
@@ -1181,6 +1275,13 @@ public sealed partial class PlayerPage : Page
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (_mpv == null || e.OriginalSource is TextBox or PasswordBox) return;
+        if (e.OriginalSource is Control c && !ReferenceEquals(c, this) && c.FocusState == FocusState.Keyboard
+            && e.Key is VirtualKey.Space or VirtualKey.Enter or VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
+                or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown)
+        {
+            _lastPointerMove = DateTime.UtcNow;
+            return;
+        }
         bool ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool handled = true;

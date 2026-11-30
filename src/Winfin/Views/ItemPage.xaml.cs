@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Automation;
+using Winfin.Core;
 using Winfin.Jellyfin;
 using Winfin.ViewModels;
 
@@ -27,6 +29,8 @@ public sealed partial class ItemPage : Page
         Navigator.AttachContextMenu(EpisodesList);
         Navigator.AttachContextMenu(ChildrenList);
         Navigator.AttachContextMenu(SimilarList);
+        CastSection.Children.Insert(0, Shelf.Header("Cast & crew", CastList));
+        SimilarSection.Children.Insert(0, Shelf.Header("More like this", SimilarList));
         Unloaded += (_, _) => { _backdropSurface?.Dispose(); _backdropSurface = null; _backdropUri = null; };
     }
 
@@ -44,34 +48,70 @@ public sealed partial class ItemPage : Page
 
     private static bool _devSubsShown;
 
+    private string? _id;
+
     private async Task LoadAsync(string id, bool refresh)
     {
+        _id = id;
         Busy.IsActive = _item == null;
+        ErrorState.Visibility = Visibility.Collapsed;
         try
         {
             var item = await App.Client.GetItemAsync(id);
             _item = item;
             Render(item);
+            PageContent.Opacity = 1;
             await LoadRelatedAsync(item, refresh);
         }
         catch (Exception ex)
         {
-            App.Window.ShowMessage("Couldn't load item", ex.Message, InfoBarSeverity.Error);
+            if (_item == null)
+            {
+                // Nothing to show: replace the page with an explanation instead of an empty hero with live buttons.
+                PageContent.Opacity = 0;
+                PageContent.IsHitTestVisible = false;
+                ErrorText.Text = ex is JellyfinException { Status: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest }
+                    ? "It may have been removed from the server."
+                    : "Check your connection to the server and try again.";
+                ErrorState.Visibility = Visibility.Visible;
+            }
+            else App.Window.ShowMessage("Couldn't refresh this title", ex.Message, InfoBarSeverity.Error);
         }
         finally { Busy.IsActive = false; }
     }
 
+    private async void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_id == null) return;
+        PageContent.IsHitTestVisible = true;
+        await LoadAsync(_id, true);
+    }
+
+    private void GoBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (!App.Window.GoBack()) App.Window.Navigate(typeof(HomePage));
+    }
+
     private void Render(BaseItemDto item)
     {
-        SetBackdrop(App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
+        // Episodes lead with their own still; everything else with the backdrop.
+        SetBackdrop(item.IsEpisode
+            ? App.Client.LandscapeImage(item, 1920) ?? App.Client.BackdropImage(item, 1920)
+            : App.Client.BackdropImage(item, 1920) ?? App.Client.LandscapeImage(item, 1920));
 
-        var logo = App.Client.LogoImage(item, 800);
-        Logo.Visibility = logo != null ? Visibility.Visible : Visibility.Collapsed;
-        if (logo != null) Logo.Source = new BitmapImage(new Uri(logo)) { DecodePixelWidth = 440 };
+        // The logo replaces the title only once it has actually loaded (see Logo_ImageOpened); the title stays
+        // visible if there is no logo or it fails. Episodes skip the series logo: the episode title comes first.
+        var logo = item.IsEpisode ? null : App.Client.LogoImage(item, 800);
+        if (logo != _logoUri || logo == null)
+        {
+            _logoUri = logo;
+            Logo.Visibility = Visibility.Collapsed;
+            TitleText.Visibility = Visibility.Visible;
+            Logo.Source = logo != null ? new BitmapImage(new Uri(logo)) { DecodePixelWidth = 440 } : null;
+        }
+        AutomationProperties.SetName(Logo, item.Name ?? "");
 
         TitleText.Text = item.Name ?? "";
-        TitleText.Visibility = logo != null && !item.IsEpisode ? Visibility.Collapsed : Visibility.Visible;
-        TitleText.Style = (Style)Application.Current.Resources[item.IsEpisode ? "TitleTextBlockStyle" : "TitleLargeTextBlockStyle"];
 
         ParentLink.Visibility = Visibility.Collapsed;
         if (item.IsEpisode)
@@ -104,11 +144,15 @@ public sealed partial class ItemPage : Page
         GenresText.Text = string.Join(", ", item.Genres ?? []);
         GenresText.Visibility = item.Genres?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         OverviewText.Text = item.Overview ?? "";
+        OverviewText.MaxLines = 4;
+        OverviewMore.Content = "Show more";
+        OverviewMore.Visibility = Visibility.Collapsed;
         TaglineText.Text = item.Taglines?.FirstOrDefault() ?? "";
         TaglineText.Visibility = TaglineText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         PlayedToggle.IsChecked = item.UserData?.Played == true;
         FavoriteToggle.IsChecked = item.UserData?.IsFavorite == true;
+        UpdateToggleLabels();
         SubtitlesButton.Visibility = item.IsPlayable ? Visibility.Visible : Visibility.Collapsed;
 
         _playTarget = item.IsPlayable ? item : null;
@@ -129,6 +173,43 @@ public sealed partial class ItemPage : Page
         RestartButton.Visibility = pos > 0 ? Visibility.Visible : Visibility.Collapsed;
         string suffix = t != null && t != _item && t.IsEpisode ? " " + ItemViewModel.EpisodeCode(t) : "";
         PlayText.Text = pos > 0 ? $"Resume{suffix} ({FormatTime(TimeSpan.FromTicks(pos))})" : $"Play{suffix}";
+    }
+
+    private void UpdateToggleLabels()
+    {
+        bool played = PlayedToggle.IsChecked == true, fav = FavoriteToggle.IsChecked == true;
+        ToolTipService.SetToolTip(PlayedToggle, played ? "Watched. Click to mark as unwatched" : "Mark as watched");
+        AutomationProperties.SetName(PlayedToggle, played ? "Watched" : "Mark as watched");
+        ToolTipService.SetToolTip(FavoriteToggle, fav ? "Remove from favorites" : "Add to favorites");
+        AutomationProperties.SetName(FavoriteToggle, fav ? "Favorite" : "Add to favorites");
+        FavoriteGlyph.Glyph = fav ? "\uEB52" : "\uEB51";
+    }
+
+    private string? _logoUri;
+
+    private void Logo_ImageOpened(object sender, RoutedEventArgs e)
+    {
+        if (_logoUri == null) return;
+        Logo.Visibility = Visibility.Visible;
+        TitleText.Visibility = Visibility.Collapsed;
+    }
+
+    private void Logo_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        Logo.Visibility = Visibility.Collapsed;
+        TitleText.Visibility = Visibility.Visible;
+    }
+
+    private void OverviewText_IsTextTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args)
+    {
+        if (OverviewText.MaxLines != 0) OverviewMore.Visibility = OverviewText.IsTextTrimmed ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OverviewMore_Click(object sender, RoutedEventArgs e)
+    {
+        bool expand = OverviewText.MaxLines != 0;
+        OverviewText.MaxLines = expand ? 0 : 4;
+        OverviewMore.Content = expand ? "Show less" : "Show more";
     }
 
     private static string FormatTime(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
@@ -203,7 +284,8 @@ public sealed partial class ItemPage : Page
     private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         // A tall, immersive hero on big windows, but the overview and episodes still start above the fold.
-        Hero.MinHeight = Math.Clamp(e.NewSize.Height * 0.58, 380, 620);
+        // Episodes get a shorter hero so the season's other episodes come into view sooner.
+        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(e.NewSize.Height * 0.42, 320, 480) : Math.Clamp(e.NewSize.Height * 0.58, 380, 620);
     }
 
     private async Task LoadRelatedAsync(BaseItemDto item, bool refresh)
@@ -215,10 +297,10 @@ public sealed partial class ItemPage : Page
         if (item.IsSeries)
         {
             var seasonsTask = App.Client.GetSeasonsAsync(item.Id);
-            var nextUpTask = App.Client.GetNextUpAsync(1, item.Id);
+            var nextUpTask = Navigator.NextEpisodeAsync(item.Id);
             await Task.WhenAll(seasonsTask, nextUpTask);
             _seasons = seasonsTask.Result.Items;
-            var nextUp = nextUpTask.Result.Items.FirstOrDefault();
+            var nextUp = nextUpTask.Result;
             _playTarget = nextUp;
             UpdatePlayButton();
             string? selectSeason = nextUp?.SeasonId ?? _seasons.FirstOrDefault(s => s.UserData?.Played != true)?.Id ?? _seasons.FirstOrDefault()?.Id;
@@ -236,13 +318,13 @@ public sealed partial class ItemPage : Page
         {
             _seasons = (await App.Client.GetSeasonsAsync(item.SeriesId)).Items;
             await ShowSeasonsAsync(item.SeasonId);
-            EpisodesHeader.Text = "More episodes";
         }
         else if (item.Type == "BoxSet" || item.IsFolder)
         {
             var children = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery { ParentId = item.Id, Recursive = false, SortBy = "PremiereDate,ProductionYear,SortName", Limit = 200 });
             ChildrenList.ItemsSource = children.Items.Select(i => new ItemViewModel(i)).ToList();
-            ChildrenHeader.Text = item.Type == "BoxSet" ? "In this collection" : "Items";
+            if (ChildrenSection.Children.Count > 1) ChildrenSection.Children.RemoveAt(0);
+            ChildrenSection.Children.Insert(0, Shelf.Header(item.Type == "BoxSet" ? "In this collection" : "Items", ChildrenList));
             ChildrenSection.Visibility = children.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             _playTarget = children.Items.FirstOrDefault(i => i.IsPlayable && i.UserData?.Played != true) ?? children.Items.FirstOrDefault(i => i.IsPlayable);
             UpdatePlayButton();
@@ -277,9 +359,13 @@ public sealed partial class ItemPage : Page
         int idx = Math.Max(0, _seasons.FindIndex(s => s.Id == selectSeasonId));
         SeasonBox.SelectedIndex = _seasons.Count > 0 ? idx : -1;
         SeasonBox.Visibility = _seasons.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        // A single season still says which season this is.
+        SeasonLabel.Text = _seasons.Count == 1 ? _seasons[0].Name ?? "Season 1" : "";
+        SeasonLabel.Visibility = _seasons.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
         _seasonInit = false;
         EpisodesSection.Visibility = Visibility.Visible;
-        EpisodesHeader.Text = "Episodes";
+        EpisodesHeader.Text = _item?.IsEpisode == true ? "Episodes in this season" : "Episodes";
+        Hero.MinHeight = _item?.IsEpisode == true ? Math.Clamp(ActualHeight * 0.42, 320, 480) : Math.Clamp(ActualHeight * 0.58, 380, 620);
         await LoadEpisodesAsync(_seasons.Count > 0 ? _seasons[idx].Id : null);
     }
 
@@ -289,23 +375,42 @@ public sealed partial class ItemPage : Page
         await LoadEpisodesAsync(id);
     }
 
+    private int _episodesVersion;
+    private string? _episodesSeasonId;
+
     private async Task LoadEpisodesAsync(string? seasonId)
     {
         if (_item == null) return;
         string seriesId = _item.IsSeries ? _item.Id : _item.SeriesId!;
+        int version = ++_episodesVersion;
+        _episodesSeasonId = seasonId;
+        _episodes.Clear();
+        EpisodesMessage.Visibility = Visibility.Collapsed;
+        EpisodesBusy.IsActive = true;
         try
         {
             var eps = await App.Client.GetEpisodesAsync(seriesId, seasonId);
-            _episodes.Clear();
-            foreach (var ep in eps.Items) _episodes.Add(new ItemViewModel(ep));
-            if (_item.IsEpisode)
+            if (version != _episodesVersion) return; // a newer season was picked meanwhile
+            foreach (var ep in eps.Items) _episodes.Add(new ItemViewModel(ep) { IsCurrent = _item.IsEpisode && ep.Id == _item.Id });
+            if (eps.Items.Count == 0)
             {
-                int idx = eps.Items.FindIndex(x => x.Id == _item.Id);
-                if (idx >= 0) EpisodesList.ScrollIntoView(_episodes[idx]);
+                EpisodesMessageText.Text = "No episodes in this season yet.";
+                EpisodesRetry.Visibility = Visibility.Collapsed;
+                EpisodesMessage.Visibility = Visibility.Visible;
             }
         }
-        catch (Exception ex) { App.Window.ShowMessage("Couldn't load episodes", ex.Message, InfoBarSeverity.Error); }
+        catch (Exception ex)
+        {
+            if (version != _episodesVersion) return;
+            Log.Warn("Loading episodes failed: " + ex.Message);
+            EpisodesMessageText.Text = "Couldn't load the episodes.";
+            EpisodesRetry.Visibility = Visibility.Visible;
+            EpisodesMessage.Visibility = Visibility.Visible;
+        }
+        finally { if (version == _episodesVersion) EpisodesBusy.IsActive = false; }
     }
+
+    private async void EpisodesRetry_Click(object sender, RoutedEventArgs e) => await LoadEpisodesAsync(_episodesSeasonId);
 
     private void RenderMediaInfo(BaseItemDto item)
     {
@@ -356,17 +461,20 @@ public sealed partial class ItemPage : Page
         if (_item == null) return;
         try
         {
+            UpdateToggleLabels();
             _item.UserData = await App.Client.SetPlayedAsync(_item.Id, PlayedToggle.IsChecked == true);
             if (_item.IsSeries || _item.IsSeason) await LoadAsync(_item.Id, true);
+            else if (_episodes.FirstOrDefault(v => v.Id == _item.Id) is ItemViewModel row) row.UpdateUserData(_item.UserData);
         }
-        catch (Exception ex) { PlayedToggle.IsChecked = !PlayedToggle.IsChecked; App.Window.ShowMessage("Failed", ex.Message, InfoBarSeverity.Error); }
+        catch (Exception ex) { PlayedToggle.IsChecked = !PlayedToggle.IsChecked; UpdateToggleLabels(); App.Window.ShowMessage("Couldn't update watched state", ex.Message, InfoBarSeverity.Error); }
     }
 
     private async void Favorite_Click(object sender, RoutedEventArgs e)
     {
         if (_item == null) return;
+        UpdateToggleLabels();
         try { _item.UserData = await App.Client.SetFavoriteAsync(_item.Id, FavoriteToggle.IsChecked == true); }
-        catch (Exception ex) { FavoriteToggle.IsChecked = !FavoriteToggle.IsChecked; App.Window.ShowMessage("Failed", ex.Message, InfoBarSeverity.Error); }
+        catch (Exception ex) { FavoriteToggle.IsChecked = !FavoriteToggle.IsChecked; UpdateToggleLabels(); App.Window.ShowMessage("Couldn't update favorites", ex.Message, InfoBarSeverity.Error); }
     }
 
     private async void Subtitles_Click(object sender, RoutedEventArgs e)
@@ -384,7 +492,8 @@ public sealed partial class ItemPage : Page
 
     private void Episode_Click(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is ItemViewModel vm) Navigator.Play(vm.Item);
+        // The row opens the episode; the play button on its thumbnail starts it.
+        if (e.ClickedItem is ItemViewModel vm && !vm.IsCurrent) Navigator.OpenItem(vm.Item);
     }
 
     private void Child_Click(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);

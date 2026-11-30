@@ -44,6 +44,9 @@ public partial class App : Application
         }
     }
 
+    /// <summary>WINFIN_DEV_BACKGROUND=1: test run that must not steal focus, go fullscreen or register media controls.</summary>
+    public static bool DevBackground { get; } = Environment.GetEnvironmentVariable("WINFIN_DEV_BACKGROUND") == "1";
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Settings = new SettingsService();
@@ -53,7 +56,14 @@ public partial class App : Application
         Settings.SaveNow();
 
         Window = new MainWindow();
-        Window.Activate();
+        if (DevBackground)
+        {
+            // Automated test runs: show the window behind everything without activating it, so it never takes
+            // focus (or the media keys) from whatever the user is doing.
+            Window.AppWindow.Show(activateWindow: false);
+            Window.SendToBack();
+        }
+        else Window.Activate();
         _ = Window.StartAsync();
     }
 }

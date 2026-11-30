@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -7,29 +6,29 @@ using Microsoft.UI.Xaml.Media;
 namespace Winfin.Views;
 
 /// <summary>
-/// Windows 11 style popups: real desktop acrylic (blurs whatever is behind, including playing video) instead of
-/// in-app acrylic, which cannot sample the video swap chain. Popups always follow the app theme, even over the
-/// (always dark) player.
+/// Popup styling shared by menus and flyouts: a rounded, nearly opaque surface in the app theme, so popups read
+/// cleanly over bright video and page content alike and always follow the app theme, even over the (always
+/// dark) player.
 /// </summary>
-public static partial class Popups
+/// <remarks>
+/// A system backdrop (desktop acrylic) is deliberately not used: it needs a windowed popup, and those windows are
+/// larger than the menu (room for the drop shadow), so the acrylic painted a translucent rectangle around every
+/// menu. In-app acrylic can't sample the video swap chain either.
+/// </remarks>
+public static class Popups
 {
-    public static T Acrylic<T>(T flyout) where T : FlyoutBase
+    public static T Themed<T>(T flyout) where T : FlyoutBase
     {
         var theme = App.Window?.CurrentTheme ?? ElementTheme.Default;
+        var surface = theme == ElementTheme.Light
+            ? Windows.UI.Color.FromArgb(0xF7, 0xF9, 0xF9, 0xF9)
+            : Windows.UI.Color.FromArgb(0xF5, 0x2B, 0x2B, 0x2B);
         switch (flyout)
         {
             case MenuFlyout menu:
-                // Menus size their popup window to the menu itself, so the system backdrop fits exactly.
-                flyout.SystemBackdrop = new DesktopAcrylicBackdrop();
-                flyout.ShouldConstrainToRootBounds = false; // windowed popup, required for a system backdrop
-                flyout.Opened += (_, _) => RoundPopupWindows();
-                menu.MenuFlyoutPresenterStyle = PresenterStyle(typeof(MenuFlyoutPresenter), theme, menu.MenuFlyoutPresenterStyle, Microsoft.UI.Colors.Transparent);
+                menu.MenuFlyoutPresenterStyle = PresenterStyle(typeof(MenuFlyoutPresenter), theme, menu.MenuFlyoutPresenterStyle, surface);
                 break;
             case Flyout f:
-                // Flyout popup windows are larger than the panel (room for the shadow), so a system backdrop would
-                // paint a translucent ring around it. Use a rounded, nearly opaque theme surface instead; in-app
-                // acrylic isn't an option because it can't sample the video swap chain.
-                var surface = theme == ElementTheme.Dark ? Windows.UI.Color.FromArgb(0xF5, 0x2B, 0x2B, 0x2B) : Windows.UI.Color.FromArgb(0xF7, 0xF9, 0xF9, 0xF9);
                 f.FlyoutPresenterStyle = PresenterStyle(typeof(FlyoutPresenter), theme, f.FlyoutPresenterStyle, surface);
                 break;
         }
@@ -44,47 +43,4 @@ public static partial class Popups
         style.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, theme));
         return style;
     }
-
-    private static void RoundPopupWindows()
-    {
-        try
-        {
-            EnumThreadWindows(GetCurrentThreadId(), static (hwnd, _) =>
-            {
-                if (IsWindowVisible(hwnd) && IsPopupWindow(hwnd))
-                {
-                    int preference = 2; // DWMWCP_ROUND
-                    DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref preference, sizeof(int));
-                }
-                return true;
-            }, 0);
-        }
-        catch { /* cosmetic only */ }
-    }
-
-    private static unsafe bool IsPopupWindow(nint hwnd)
-    {
-        char* buffer = stackalloc char[128];
-        int length = GetClassNameW(hwnd, buffer, 128);
-        return new string(buffer, 0, length).Contains("PopupWindowSiteBridge", StringComparison.Ordinal);
-    }
-
-    [LibraryImport("user32.dll")]
-    private static unsafe partial int GetClassNameW(nint hwnd, char* className, int maxCount);
-
-    private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool EnumThreadWindows(uint threadId, EnumWindowsProc callback, nint lParam);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool IsWindowVisible(nint hwnd);
-
-    [LibraryImport("kernel32.dll")]
-    private static partial uint GetCurrentThreadId();
-
-    [LibraryImport("dwmapi.dll")]
-    private static partial int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 }

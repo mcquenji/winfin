@@ -8,7 +8,7 @@
     <Grid>
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="Sections" Margin="{StaticResource PageMargin}">
-                <TextBlock x:Name="Greeting" Style="{StaticResource TitleLargeTextBlockStyle}" Margin="0,0,0,4" />
+                <TextBlock x:Name="Greeting" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,-8" AutomationProperties.HeadingLevel="Level1" />
             </StackPanel>
         </ScrollViewer>
         <ProgressRing x:Name="Busy" IsActive="True" Width="40" Height="40" />

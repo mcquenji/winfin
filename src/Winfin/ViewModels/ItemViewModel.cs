@@ -12,14 +12,45 @@ public sealed partial class ItemViewModel : ObservableObject
     public BaseItemDto Item { get; private set; }
     private readonly bool _landscapeSeriesArt;
 
-    public ItemViewModel(BaseItemDto item, bool landscapeSeriesArt = false)
+    private readonly bool _episodeTitleFirst;
+
+    /// <param name="episodeTitleFirst">Show an episode's own title as the card title (search results), not the series name.</param>
+    public ItemViewModel(BaseItemDto item, bool landscapeSeriesArt = false, bool episodeTitleFirst = false)
     {
         Item = item;
         _landscapeSeriesArt = landscapeSeriesArt;
+        _episodeTitleFirst = episodeTitleFirst;
     }
 
     public string Id => Item.Id;
-    public string Title => Item.IsEpisode ? Item.SeriesName ?? Item.Name ?? "" : Item.Name ?? "";
+    public string Title => Item.IsEpisode && !_episodeTitleFirst ? Item.SeriesName ?? Item.Name ?? "" : Item.Name ?? "";
+
+    /// <summary>Marks the episode that the current page is about (shown highlighted in "More episodes").</summary>
+    public bool IsCurrent { get; init; }
+    public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
+    public Brush? CurrentBackground => IsCurrent ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] : null;
+
+    public string AccessibleName
+    {
+        get
+        {
+            var parts = new List<string> { Title };
+            if (Subtitle.Length > 0) parts.Add(Subtitle);
+            if (ProgressVisibility == Visibility.Visible && RemainingText.Length > 0) parts.Add(RemainingText);
+            else if (IsPlayed) parts.Add("watched");
+            if (UnplayedTooltip.Length > 0) parts.Add(UnplayedTooltip);
+            return string.Join(", ", parts);
+        }
+    }
+
+    public string PlayTooltip
+    {
+        get
+        {
+            var what = Item.IsEpisode ? $"{Item.SeriesName} {EpisodeCode(Item)}".Trim() : Item.Name ?? "";
+            return (Item.UserData?.PlaybackPositionTicks > 0 ? "Resume " : "Play ") + what;
+        }
+    }
 
     public string Subtitle
     {
@@ -28,6 +59,7 @@ public sealed partial class ItemViewModel : ObservableObject
             if (Item.IsEpisode)
             {
                 var code = EpisodeCode(Item);
+                if (_episodeTitleFirst) return string.Join(" · ", new[] { Item.SeriesName, code }.Where(s => !string.IsNullOrEmpty(s)));
                 return $"{code} · {Item.Name}";
             }
             if (Item.IsSeries)
@@ -67,9 +99,11 @@ public sealed partial class ItemViewModel : ObservableObject
     /// <summary>Star widths for the watched / remaining parts of the card progress bar.</summary>
     public GridLength ProgressDone => new(Math.Clamp(Progress, 0, 100), GridUnitType.Star);
     public GridLength ProgressLeft => new(100 - Math.Clamp(Progress, 0, 100), GridUnitType.Star);
-    public Visibility PlayedVisibility => IsPlayed && !(Item.IsSeries || Item.IsSeason) ? Visibility.Visible : Visibility.Collapsed;
+    // A partly re-watched item shows its progress, not a "watched" check next to a half-full bar.
+    public Visibility PlayedVisibility => IsPlayed && !(Item.IsSeries || Item.IsSeason) && ProgressVisibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     public string UnplayedBadge => (Item.IsSeries || Item.IsSeason) && Item.UserData?.UnplayedItemCount is int u && u > 0 ? (u > 99 ? "99+" : u.ToString()) : "";
     public Visibility UnplayedVisibility => UnplayedBadge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string UnplayedTooltip => (Item.IsSeries || Item.IsSeason) && Item.UserData?.UnplayedItemCount is int n && n > 0 ? (n == 1 ? "1 unwatched episode" : $"{n} unwatched episodes") : "";
     public Visibility WatchedSeriesVisibility => (Item.IsSeries || Item.IsSeason) && IsPlayed ? Visibility.Visible : Visibility.Collapsed;
 
     public string Overview => Item.Overview ?? "";
@@ -108,5 +142,8 @@ public sealed partial class ItemViewModel : ObservableObject
         OnPropertyChanged(nameof(UnplayedVisibility));
         OnPropertyChanged(nameof(WatchedSeriesVisibility));
         OnPropertyChanged(nameof(RemainingText));
+        OnPropertyChanged(nameof(UnplayedTooltip));
+        OnPropertyChanged(nameof(AccessibleName));
+        OnPropertyChanged(nameof(PlayTooltip));
     }
 }

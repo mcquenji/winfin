@@ -10,7 +10,7 @@
     <Page.Resources>
         <x:Double x:Key="SettingsCardSpacing">4</x:Double>
         <DataTemplate x:Key="OrderedRowTemplate" x:DataType="local:OrderedRow">
-            <Grid Padding="0,4" ColumnSpacing="8">
+            <Grid Padding="0,2" ColumnSpacing="4" MaxWidth="460" HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="28" />
                     <ColumnDefinition Width="*" />
@@ -19,14 +19,18 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Position, Mode=OneWay}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Click="{x:Bind Up}" ToolTipService.ToolTip="Move up" Padding="8,4"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
-                <Button Grid.Column="3" Click="{x:Bind Down}" ToolTipService.ToolTip="Move down" Padding="8,4"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
-                <Button Grid.Column="4" Click="{x:Bind Remove}" Visibility="{x:Bind RemoveVisibility}" ToolTipService.ToolTip="Remove" Padding="8,4"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
+                <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Grid.Column="2" Click="{x:Bind Up}" IsEnabled="{x:Bind CanMoveUp, Mode=OneWay}" Width="36" Height="32" Padding="0"
+                        ToolTipService.ToolTip="Move up" AutomationProperties.Name="{x:Bind UpName}"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+                <Button Grid.Column="3" Click="{x:Bind Down}" IsEnabled="{x:Bind CanMoveDown, Mode=OneWay}" Width="36" Height="32" Padding="0"
+                        ToolTipService.ToolTip="Move down" AutomationProperties.Name="{x:Bind DownName}"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+                <Button Grid.Column="4" Click="{x:Bind Remove}" Visibility="{x:Bind RemoveVisibility}" IsEnabled="{x:Bind CanRemove, Mode=OneWay}" Width="36" Height="32" Padding="0"
+                        ToolTipService.ToolTip="Remove" AutomationProperties.Name="{x:Bind RemoveName}"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
             </Grid>
         </DataTemplate>
         <Style x:Key="GroupHeader" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
             <Setter Property="Margin" Value="1,28,0,6" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
         </Style>
     </Page.Resources>
 
@@ -35,34 +39,46 @@
              scrolled out of view, which otherwise made the ScrollViewer shrink or shift all cards. -->
         <Grid x:Name="SettingsHost" HorizontalAlignment="Left">
         <StackPanel Margin="{StaticResource PageMargin}" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="{StaticResource SettingsCardSpacing}">
-            <TextBlock Text="Settings" Style="{StaticResource TitleLargeTextBlockStyle}" Margin="0,0,0,8" />
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,4" AutomationProperties.HeadingLevel="Level1" />
+            <!-- Jump links to the groups below -->
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="-10,0,0,0">
+                <Button Style="{StaticResource SubtleButtonStyle}" Content="Languages" Tag="Languages" Click="Jump_Click" />
+                <Button Style="{StaticResource SubtleButtonStyle}" Content="Subtitles" Tag="Subtitles" Click="Jump_Click" />
+                <Button Style="{StaticResource SubtleButtonStyle}" Content="Downloads" Tag="Downloads" Click="Jump_Click" />
+                <Button Style="{StaticResource SubtleButtonStyle}" Content="Playback" Tag="Playback" Click="Jump_Click" />
+                <Button Style="{StaticResource SubtleButtonStyle}" Content="App" Tag="App" Click="Jump_Click" />
+            </StackPanel>
 
             <!-- ============================== Languages -->
-            <TextBlock Text="Languages" Style="{StaticResource GroupHeader}" />
-            <tk:SettingsExpander Header="Audio languages" Description="Tracks are picked in this order. The first match wins."
-                                 IsExpanded="True">
+            <TextBlock x:Name="LanguagesHeader" Text="Languages" Style="{StaticResource GroupHeader}" />
+            <tk:SettingsExpander x:Name="AudioLangExpander" Header="Audio languages" Description="Tracks are picked in this order. The first match wins.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.ItemsHeader>
                     <StackPanel Padding="58,12,16,12" Spacing="8">
                         <ListView x:Name="AudioLangList" ItemTemplate="{StaticResource OrderedRowTemplate}" SelectionMode="None" CanReorderItems="True" AllowDrop="True" CanDragItems="True" MaxHeight="260" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <AutoSuggestBox x:Name="AudioLangAdd" PlaceholderText="Add a language…" Width="260" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="audio" />
-                        </StackPanel>
+                        <AutoSuggestBox x:Name="AudioLangAdd" PlaceholderText="Add a language…" Width="260" HorizontalAlignment="Left" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="audio"
+                                        AutomationProperties.Name="Add an audio language" />
+                        <TextBlock x:Name="AudioLangFeedback" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                     </StackPanel>
                 </tk:SettingsExpander.ItemsHeader>
             </tk:SettingsExpander>
 
-            <tk:SettingsExpander Header="Subtitle languages" Description="Preferred subtitle languages in order. Also used for automatic subtitle downloads."
-                                 IsExpanded="True">
+            <tk:SettingsExpander x:Name="SubLangExpander" Header="Subtitle languages" Description="Preferred subtitle languages in order. Also used for automatic subtitle downloads.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xED1E;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.ItemsHeader>
                     <StackPanel Padding="58,12,16,12" Spacing="8">
                         <ListView x:Name="SubLangList" ItemTemplate="{StaticResource OrderedRowTemplate}" SelectionMode="None" CanReorderItems="True" AllowDrop="True" CanDragItems="True" MaxHeight="260" />
-                        <AutoSuggestBox x:Name="SubLangAdd" PlaceholderText="Add a language…" Width="260" HorizontalAlignment="Left" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="sub" />
+                        <AutoSuggestBox x:Name="SubLangAdd" PlaceholderText="Add a language…" Width="260" HorizontalAlignment="Left" TextChanged="LangAdd_TextChanged" SuggestionChosen="LangAdd_SuggestionChosen" QuerySubmitted="LangAdd_QuerySubmitted" Tag="sub"
+                                        AutomationProperties.Name="Add a subtitle language" />
+                        <TextBlock x:Name="SubLangFeedback" Visibility="Collapsed" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                     </StackPanel>
                 </tk:SettingsExpander.ItemsHeader>
-                <tk:SettingsExpander.Items>
-                    <tk:SettingsCard Header="When to show subtitles" Description="Smart compares the audio track&apos;s language with your subtitle languages above. If the audio is in one of them (e.g. English audio, English subtitles), only signs/forced subtitles are shown. Otherwise full subtitles turn on (e.g. Japanese audio)."> 
+            </tk:SettingsExpander>
+
+            <!-- ============================== Subtitle track selection -->
+            <TextBlock x:Name="SubtitlesHeader" Text="Subtitle track selection" Style="{StaticResource GroupHeader}" />
+                    <tk:SettingsCard Header="When to show subtitles" Description="Smart turns full subtitles on when the audio isn't in one of your subtitle languages (e.g. Japanese audio). When it is (e.g. English audio), only signs and forced lines are shown.">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xED1E;" /></tk:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="SubModeBox" MinWidth="280" SelectionChanged="Setting_Changed">
                             <ComboBoxItem Content="Smart: only for foreign-language audio" Tag="Smart" />
                             <ComboBoxItem Content="Always" Tag="Always" />
@@ -72,22 +88,24 @@
                         </ComboBox>
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Prefer full subtitles over signs &amp; songs" Description="Pick the dialogue track instead of a Signs/Songs or forced track when subtitles are shown.">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8BD;" /></tk:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="PreferFullToggle" Toggled="Setting_Changed" />
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Prefer styled subtitles (ASS/SSA)" Description="Pick typeset ASS tracks over plain SRT or bitmap subtitles when there's a choice.">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;" /></tk:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="PreferStyledToggle" Toggled="Setting_Changed" />
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Avoid SDH / hearing-impaired tracks" Description="Prefer regular subtitles over SDH/CC when both exist.">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F3;" /></tk:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="AvoidSdhToggle" Toggled="Setting_Changed" />
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Remember track choices per series" Description="If you switch audio or subtitles during an episode, the next episodes use the same choice.">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81C;" /></tk:SettingsCard.HeaderIcon>
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <Button x:Name="ClearMemoryButton" Content="Forget all" Click="ClearMemory_Click" />
+                            <Button x:Name="ClearMemoryButton" Content="Forget saved choices" Click="ClearMemory_Click" />
                             <ToggleSwitch x:Name="RememberToggle" Toggled="Setting_Changed" />
                         </StackPanel>
                     </tk:SettingsCard>
-                </tk:SettingsExpander.Items>
-            </tk:SettingsExpander>
 
             <!-- ============================== Subtitle appearance -->
             <TextBlock Text="Subtitle appearance" Style="{StaticResource GroupHeader}" />
@@ -136,7 +154,7 @@
             </tk:SettingsExpander>
 
             <!-- ============================== Subtitle downloads -->
-            <TextBlock Text="Subtitle downloads" Style="{StaticResource GroupHeader}" />
+            <TextBlock x:Name="DownloadsHeader" Text="Subtitle downloads" Style="{StaticResource GroupHeader}" />
             <tk:SettingsCard Header="Download missing subtitles automatically"
                              Description="When an episode has no subtitles in your first subtitle language, search the enabled providers and add the best match.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></tk:SettingsCard.HeaderIcon>
@@ -195,7 +213,7 @@
             </tk:SettingsExpander>
 
             <!-- ============================== Playback -->
-            <TextBlock Text="Playback" Style="{StaticResource GroupHeader}" />
+            <TextBlock x:Name="PlaybackHeader" Text="Playback" Style="{StaticResource GroupHeader}" />
             <tk:SettingsCard Header="Hardware decoding" Description="Decodes on your GPU so the server only has to send the original file.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE950;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="HwdecBox" MinWidth="240" SelectionChanged="Setting_Changed">
@@ -229,7 +247,7 @@
                     <TextBlock Text="MB" VerticalAlignment="Center" />
                 </StackPanel>
             </tk:SettingsCard>
-            <tk:SettingsCard Header="Seek step" Description="Used by the skip buttons and J/L keys.">
+            <tk:SettingsCard Header="J / L skip distance" Description="How far the J and L keys jump. The arrow keys always jump 5 s (1 s with Shift); the on-screen buttons skip back 10 s and forward 30 s.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xED3D;" /></tk:SettingsCard.HeaderIcon>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <NumberBox x:Name="SeekStepBox" Minimum="2" Maximum="120" SpinButtonPlacementMode="Inline" ValueChanged="Number_Changed" />
@@ -274,7 +292,7 @@
             </tk:SettingsExpander>
 
             <!-- ============================== App -->
-            <TextBlock Text="App" Style="{StaticResource GroupHeader}" />
+            <TextBlock x:Name="AppHeader" Text="App" Style="{StaticResource GroupHeader}" />
             <tk:SettingsCard Header="Theme">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="ThemeBox" MinWidth="200" SelectionChanged="Setting_Changed">
@@ -295,7 +313,7 @@
                 <Button Content="Sign out" Click="SignOut_Click" />
             </tk:SettingsCard>
             <tk:SettingsExpander Header="About Winfin" x:Name="AboutCard">
-                <tk:SettingsExpander.HeaderIcon><ImageIcon Source="ms-appx:///Assets/Square44x44Logo.targetsize-32.png" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.HeaderIcon><ImageIcon Source="ms-appx:///Assets/WinfinLogo.png" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard Header="This app was entirely vibe coded"
                                      Description="Every line was written by an AI coding agent (Claude) from prompts. Expect rough edges and please report issues." />

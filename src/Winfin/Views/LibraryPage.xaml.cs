@@ -10,12 +10,16 @@ using Winfin.ViewModels;
 namespace Winfin.Views;
 
 /// <summary>Observable collection that pages items from the server as the grid scrolls.</summary>
-public sealed partial class IncrementalItems(Func<int, int, Task<ItemsResult>> fetch, Action<int>? totalChanged = null)
+public sealed partial class IncrementalItems(Func<int, int, Task<ItemsResult>> fetch, Action<int>? totalChanged = null, Action<Exception>? failed = null)
     : ObservableCollection<ItemViewModel>, ISupportIncrementalLoading
 {
     private int _total = -1;
     private bool _loading;
-    public bool HasMoreItems => _total < 0 || Count < _total;
+    private bool _failed;
+    public bool HasMoreItems => !_failed && (_total < 0 || Count < _total);
+
+    /// <summary>Lets the grid ask for more again after a failed page (the "Try again" button).</summary>
+    public void ResetFailure() => _failed = false;
 
     public IAsyncOperation<LoadMoreItemsResult> LoadMoreItemsAsync(uint count)
         => LoadAsync().AsAsyncOperation();
@@ -35,8 +39,8 @@ public sealed partial class IncrementalItems(Func<int, int, Task<ItemsResult>> f
         }
         catch (Exception e)
         {
-            _total = Count;
-            App.Window.ShowMessage("Couldn't load items", e.Message, InfoBarSeverity.Error);
+            _failed = true;
+            failed?.Invoke(e);
             return new LoadMoreItemsResult { Count = 0 };
         }
         finally { _loading = false; }
@@ -70,6 +74,7 @@ public sealed partial class LibraryPage : Page
         GenreBox.SelectedIndex = 0;
         GenreBox.Visibility = _args.ParentId != null ? Visibility.Visible : Visibility.Collapsed;
         _initializing = false;
+        UpdateDirectionLabel();
         Reload();
 
         if (_args.ParentId != null)
@@ -99,7 +104,30 @@ public sealed partial class LibraryPage : Page
 
     private void Filter_Changed(object sender, RoutedEventArgs e)
     {
+        UpdateDirectionLabel();
         if (!_initializing) Reload();
+    }
+
+    /// <summary>Names the current order in words that fit the sort field ("A to Z", "Newest first", ...).</summary>
+    private void UpdateDirectionLabel()
+    {
+        if (DirectionText == null) return;
+        bool desc = DescendingToggle.IsChecked == true;
+        string tag = (SortBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "SortName";
+        (string asc, string dsc) = tag switch
+        {
+            "SortName" => ("A to Z", "Z to A"),
+            "DateCreated" or "DatePlayed" or "PremiereDate,ProductionYear,SortName" => ("Oldest first", "Newest first"),
+            "CommunityRating,SortName" => ("Lowest first", "Highest first"),
+            "Runtime,SortName" => ("Shortest first", "Longest first"),
+            _ => ("Ascending", "Descending"),
+        };
+        DirectionText.Text = desc ? dsc : asc;
+        DirectionIcon.Glyph = desc ? "\uE74B" : "\uE74A";
+        DescendingToggle.IsEnabled = tag != "Random";
+        var label = $"Order: {DirectionText.Text}. Click for {(desc ? asc : dsc)}";
+        ToolTipService.SetToolTip(DescendingToggle, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DescendingToggle, label);
     }
 
     private void Reload()
@@ -116,6 +144,7 @@ public sealed partial class LibraryPage : Page
 
         Busy.IsActive = true;
         EmptyState.Visibility = Visibility.Collapsed;
+        LoadError.IsOpen = false;
         bool filtered = filter != null && !_args.IsFavorites || genre != null;
         CountText.Text = "";
         var items = new IncrementalItems(async (start, limit) =>
@@ -134,14 +163,34 @@ public sealed partial class LibraryPage : Page
                 PersonIds = _args.PersonId,
             });
             Busy.IsActive = false;
+            LoadError.IsOpen = false;
             return res;
         }, total =>
         {
             CountText.Text = total == 1 ? "1 item" : $"{total:N0} items";
             if (total == 0) ShowEmptyState(filtered);
             EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }, ex =>
+        {
+            Busy.IsActive = false;
+            Winfin.Core.Log.Warn("Library page failed: " + ex.Message);
+            LoadError.Title = _items?.Count > 0 ? "Couldn't load more items" : "Couldn't load this library";
+            LoadError.Message = "Check your connection to the server.";
+            LoadError.IsOpen = true;
         });
+        _items = items;
         Grid.ItemsSource = items;
+    }
+
+    private IncrementalItems? _items;
+
+    private async void RetryLoad_Click(object sender, RoutedEventArgs e)
+    {
+        LoadError.IsOpen = false;
+        if (_items == null || _items.Count == 0) { Reload(); return; }
+        _items.ResetFailure();
+        Busy.IsActive = false;
+        await _items.LoadMoreItemsAsync(80);
     }
 
     private void ShowEmptyState(bool filtered)
@@ -177,4 +226,15 @@ public sealed partial class LibraryPage : Page
     }
 
     private void Grid_ItemClick(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);
+
+    /// <summary>Moves the filters under the sort controls when both don't fit on one line.</summary>
+    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SortGroup.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        FilterGroup.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        bool wrap = SortGroup.DesiredSize.Width + Toolbar.ColumnSpacing + FilterGroup.DesiredSize.Width > e.NewSize.Width;
+        Microsoft.UI.Xaml.Controls.Grid.SetRow(FilterGroup, wrap ? 1 : 0);
+        Microsoft.UI.Xaml.Controls.Grid.SetColumn(FilterGroup, wrap ? 0 : 1);
+        Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(FilterGroup, wrap ? 2 : 1);
+    }
 }

@@ -21,7 +21,7 @@
             <TitleBar.Content>
             <AutoSuggestBox x:Name="SearchBox"
                             Visibility="Collapsed"
-                            PlaceholderText="Search movies, shows and episodes"
+                            PlaceholderText="Search movies, shows and episodes (Ctrl+F)"
                             QueryIcon="Find"
                             MinWidth="320"
                             MaxWidth="560"

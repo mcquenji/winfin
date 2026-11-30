@@ -81,23 +81,16 @@ public sealed partial class HomePage : Page
 
         var collection = new ObservableCollection<ItemViewModel>(items.Select(i => new ItemViewModel(i, landscapeSeriesArt: landscape)));
         var section = new StackPanel { Tag = order };
-        var header = new Grid();
-        header.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["SectionHeaderStyle"] });
-        if (library != null)
-        {
-            var more = new HyperlinkButton { Content = "See all", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) };
-            more.Click += (_, _) => App.Window.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(library));
-            header.Children.Add(more);
-        }
-        section.Children.Add(header);
         var list = new ListView
         {
             Style = (Style)Application.Current.Resources["HorizontalRowListView"],
-            ItemTemplate = (DataTemplate)Application.Current.Resources[landscape ? "LandscapeCardTemplate" : "PosterCardTemplate"],
+            ItemTemplate = (DataTemplate)Application.Current.Resources[play ? "PlayCardTemplate" : landscape ? "LandscapeCardTemplate" : "PosterCardTemplate"],
             ItemsSource = collection,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, title);
         list.ItemClick += play ? Navigator.OnPlayItemClick : Navigator.OnItemClick;
         Navigator.AttachContextMenu(list);
+        section.Children.Add(Shelf.Header(title, list, library != null ? () => App.Window.Navigate(typeof(LibraryPage), LibraryArgs.ForLibrary(library)) : null));
         section.Children.Add(list);
 
         // Insert in order after the greeting.

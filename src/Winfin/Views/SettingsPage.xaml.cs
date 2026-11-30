@@ -19,8 +19,21 @@ public sealed partial class OrderedRow(string key, string label, ObservableColle
     public string Label { get; } = label;
     public string Position => $"{owner.IndexOf(this) + 1}.";
     public Visibility RemoveVisibility => removable ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanMoveUp => owner.IndexOf(this) > 0;
+    public bool CanMoveDown => owner.IndexOf(this) < owner.Count - 1;
+    /// <summary>The last remaining language can't be removed: track selection needs at least one.</summary>
+    public bool CanRemove => owner.Count > 1;
+    public string UpName => $"Move {Label} up";
+    public string DownName => $"Move {Label} down";
+    public string RemoveName => $"Remove {Label}";
     public event PropertyChangedEventHandler? PropertyChanged;
-    public void RefreshPosition() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Position)));
+    public void RefreshPosition()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Position)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanMoveUp)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanMoveDown)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanRemove)));
+    }
 
     public void Up() { int i = owner.IndexOf(this); if (i > 0) owner.Move(i, i - 1); }
     public void Down() { int i = owner.IndexOf(this); if (i >= 0 && i < owner.Count - 1) owner.Move(i, i + 1); }
@@ -49,8 +62,8 @@ public sealed partial class SettingsPage : Page
         AudioLangList.ItemsSource = _audio;
         SubLangList.ItemsSource = _subs;
         ProviderOrderList.ItemsSource = _providers;
-        _audio.CollectionChanged += (_, _) => OrderChanged(_audio, l => S.AudioLanguages = l);
-        _subs.CollectionChanged += (_, _) => OrderChanged(_subs, l => S.SubtitleLanguages = l);
+        _audio.CollectionChanged += (_, _) => { OrderChanged(_audio, l => S.AudioLanguages = l); UpdateLanguageSummaries(); };
+        _subs.CollectionChanged += (_, _) => { OrderChanged(_subs, l => S.SubtitleLanguages = l); UpdateLanguageSummaries(); };
         _providers.CollectionChanged += (_, _) => OrderChanged(_providers, l => S.ProviderOrder = l);
     }
 
@@ -61,7 +74,7 @@ public sealed partial class SettingsPage : Page
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SubModeBox.IsDropDownOpen = true);
         if (Environment.GetEnvironmentVariable("WINFIN_DEV_FLYOUT") == "1")
             ClearMemoryButton.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                Popups.Acrylic(new Flyout { Content = new TextBlock { Text = "Flyout test", Margin = new Thickness(40) } }).ShowAt(ClearMemoryButton));
+                Popups.Themed(new Flyout { Content = new TextBlock { Text = "Flyout test", Margin = new Thickness(40) } }).ShowAt(ClearMemoryButton));
         if (double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_SCROLL"), out var offset))
             SettingsScroller.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => SettingsScroller.ChangeView(null, offset, null, true));
@@ -134,7 +147,32 @@ public sealed partial class SettingsPage : Page
         AccountCard.Description = $"{S.UserName} on {S.ServerName} ({S.ServerUrl})";
         AboutCard.Description = $"Version {App.Version}";
         ClearMemoryButton.IsEnabled = S.SeriesTracks.Count > 0;
+        UpdateLanguageSummaries();
         _loading = false;
+    }
+
+    /// <summary>The collapsed language cards show the current order, so it can be read without expanding them.</summary>
+    private void UpdateLanguageSummaries()
+    {
+        static string Summary(IEnumerable<OrderedRow> rows) => string.Join(", ", rows.Select(r => r.Label));
+        AudioLangExpander.Description = _audio.Count > 0 ? $"{Summary(_audio)}. The first one the file has is picked." : "No preference: the file's default audio track is used.";
+        SubLangExpander.Description = _subs.Count > 0 ? $"{Summary(_subs)}. Also used for automatic subtitle downloads." : "No preference.";
+    }
+
+    private void Jump_Click(object sender, RoutedEventArgs e)
+    {
+        FrameworkElement? target = ((sender as FrameworkElement)?.Tag as string) switch
+        {
+            "Languages" => LanguagesHeader,
+            "Subtitles" => SubtitlesHeader,
+            "Downloads" => DownloadsHeader,
+            "Playback" => PlaybackHeader,
+            "App" => AppHeader,
+            _ => null,
+        };
+        if (target == null) return;
+        var y = target.TransformToVisual(SettingsHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        SettingsScroller.ChangeView(null, Math.Max(0, y - 12), null);
     }
 
     private static void Fill(ObservableCollection<OrderedRow> target, IEnumerable<(string key, string label)> rows, bool removable)
@@ -269,14 +307,21 @@ public sealed partial class SettingsPage : Page
 
     private void AddLanguage(AutoSuggestBox box, string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        var feedback = (string)box.Tag == "audio" ? AudioLangFeedback : SubLangFeedback;
+        void Say(string? message)
+        {
+            feedback.Text = message ?? "";
+            feedback.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (string.IsNullOrWhiteSpace(text)) { Say(null); return; }
         var name = text.Contains('(') ? text[..text.IndexOf('(')].Trim() : text.Trim();
         var lang = Languages.Find(name) ?? Languages.Find(text.Trim());
-        if (lang == null) return;
+        if (lang == null) { Say($"No language called “{text.Trim()}”. Pick one from the suggestions."); return; }
         var list = (string)box.Tag == "audio" ? _audio : _subs;
-        if (list.Any(r => r.Key == lang.Code3)) return;
+        if (list.Any(r => r.Key == lang.Code3)) { Say($"{lang.Name} is already in the list."); return; }
         list.Add(new OrderedRow(lang.Code3, lang.Name, list));
         box.Text = "";
+        Say(null);
     }
 
     // ------------------------------------------------------------------ colors
@@ -307,7 +352,7 @@ public sealed partial class SettingsPage : Page
             if (text) S.SubtitleColor = ToHex(args.NewColor); else S.SubtitleBorderColor = ToHex(args.NewColor);
             App.Settings.Save();
         };
-        Popups.Acrylic(new Flyout { Content = picker }).ShowAt(button);
+        Popups.Themed(new Flyout { Content = picker }).ShowAt(button);
     }
 
     // ------------------------------------------------------------------ app

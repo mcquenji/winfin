@@ -8,7 +8,7 @@
 
     <Grid>
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+            <StackPanel x:Name="PageContent" Opacity="0">
                 <!-- Hero -->
                 <!-- The backdrop is a composition visual (see SetBackdrop) whose edges fade out into the window's
                      Mica, so the hero blends into the page in both themes instead of ending in a hard dark band. -->
@@ -17,76 +17,143 @@
 
                     <StackPanel VerticalAlignment="Bottom" Margin="36,48,36,12" MaxWidth="900" HorizontalAlignment="Left" Spacing="10">
                         <HyperlinkButton x:Name="ParentLink" Padding="0" Visibility="Collapsed" Click="ParentLink_Click" FontWeight="SemiBold" />
-                        <Image x:Name="Logo" MaxHeight="120" MaxWidth="440" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed" />
-                        <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" />
+                        <Image x:Name="Logo" MaxHeight="120" MaxWidth="440" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed"
+                               ImageOpened="Logo_ImageOpened" ImageFailed="Logo_ImageFailed" />
+                        <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock x:Name="MetaText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         <TextBlock x:Name="GenresText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
 
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click" MinWidth="140" Height="40">
+                        <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <StackPanel.Resources>
+                                <ResourceDictionary>
+                                    <ResourceDictionary.ThemeDictionaries>
+                                        <ResourceDictionary x:Key="Default">
+                                            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="AccentTextFillColorSecondaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="Light">
+                                            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="AccentTextFillColorSecondaryBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                                            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                        </ResourceDictionary>
+                                    </ResourceDictionary.ThemeDictionaries>
+                                </ResourceDictionary>
+                            </StackPanel.Resources>
+                            <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click" MinWidth="140" Height="40" Padding="20,0">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE768;" FontSize="16" />
+                                    <FontIcon Glyph="&#xF5B0;" FontSize="14" />
                                     <TextBlock x:Name="PlayText" Text="Play" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="RestartButton" Height="40" Click="Restart_Click" Visibility="Collapsed" ToolTipService.ToolTip="Play from beginning">
+                            <Button x:Name="RestartButton" Height="40" MinWidth="40" Click="Restart_Click" Visibility="Collapsed"
+                                    ToolTipService.ToolTip="Play from beginning" AutomationProperties.Name="Play from beginning">
                                 <FontIcon Glyph="&#xE72C;" FontSize="16" />
                             </Button>
-                            <ToggleButton x:Name="PlayedToggle" Height="40" Click="Played_Click" ToolTipService.ToolTip="Watched">
-                                <FontIcon Glyph="&#xE73E;" FontSize="16" />
+                            <ToggleButton x:Name="PlayedToggle" Style="{StaticResource QuietToggleButtonStyle}" Click="Played_Click">
+                                <FontIcon x:Name="PlayedGlyph" Glyph="&#xE73E;" FontSize="16" />
                             </ToggleButton>
-                            <ToggleButton x:Name="FavoriteToggle" Height="40" Click="Favorite_Click" ToolTipService.ToolTip="Favorite">
-                                <FontIcon Glyph="&#xEB51;" FontSize="16" />
+                            <ToggleButton x:Name="FavoriteToggle" Style="{StaticResource QuietToggleButtonStyle}" Click="Favorite_Click">
+                                <FontIcon x:Name="FavoriteGlyph" Glyph="&#xEB51;" FontSize="16" />
                             </ToggleButton>
-                            <Button x:Name="SubtitlesButton" Height="40" Click="Subtitles_Click" ToolTipService.ToolTip="Find and download subtitles" Visibility="Collapsed">
+                            <Button x:Name="SubtitlesButton" Height="40" MinWidth="40" Click="Subtitles_Click" Visibility="Collapsed"
+                                    ToolTipService.ToolTip="Download subtitles" AutomationProperties.Name="Download subtitles">
                                 <FontIcon Glyph="&#xED1E;" FontSize="16" />
                             </Button>
                         </StackPanel>
 
                         <TextBlock x:Name="TaglineText" FontStyle="Italic" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0" />
-                        <TextBlock x:Name="OverviewText" TextWrapping="Wrap" MaxLines="5" TextTrimming="WordEllipsis" MaxWidth="820" HorizontalAlignment="Left"
-                                   IsTextSelectionEnabled="True" />
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="OverviewText" TextWrapping="Wrap" MaxLines="4" TextTrimming="WordEllipsis" MaxWidth="820" HorizontalAlignment="Left"
+                                       IsTextSelectionEnabled="True" IsTextTrimmedChanged="OverviewText_IsTextTrimmedChanged" />
+                            <HyperlinkButton x:Name="OverviewMore" Content="Show more" Padding="0,2" Visibility="Collapsed" Click="OverviewMore_Click" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Margin="36,0,36,36">
                     <!-- Seasons / episodes -->
                     <StackPanel x:Name="EpisodesSection" Visibility="Collapsed">
-                        <Grid Margin="0,16,0,8" ColumnSpacing="12">
+                        <Grid Margin="0,24,0,8" ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="EpisodesHeader" Text="Episodes" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="SeasonBox" Grid.Column="1" MinWidth="200" SelectionChanged="SeasonBox_SelectionChanged" />
+                            <TextBlock x:Name="EpisodesHeader" Text="Episodes" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <ComboBox x:Name="SeasonBox" Grid.Column="1" MinWidth="200" VerticalAlignment="Center" SelectionChanged="SeasonBox_SelectionChanged"
+                                      AutomationProperties.Name="Season" />
+                            <TextBlock x:Name="SeasonLabel" Grid.Column="1" VerticalAlignment="Center" Visibility="Collapsed"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Grid>
-                        <ListView x:Name="EpisodesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Episode_Click"
-                                  ItemTemplate="{StaticResource EpisodeRowTemplate}" ScrollViewer.VerticalScrollMode="Disabled" />
+                        <Grid>
+                            <ListView x:Name="EpisodesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Episode_Click" Margin="-12,0"
+                                      ItemTemplate="{StaticResource EpisodeRowTemplate}" ScrollViewer.VerticalScrollMode="Disabled"
+                                      AutomationProperties.Name="Episodes">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="0,2" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                            </ListView>
+                            <ProgressRing x:Name="EpisodesBusy" IsActive="False" Width="32" Height="32" VerticalAlignment="Top" Margin="0,48,0,48" />
+                            <StackPanel x:Name="EpisodesMessage" Visibility="Collapsed" Spacing="8" HorizontalAlignment="Center" Margin="0,32">
+                                <TextBlock x:Name="EpisodesMessageText" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Button x:Name="EpisodesRetry" Content="Try again" HorizontalAlignment="Center" Click="EpisodesRetry_Click" />
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
 
                     <!-- Box set / generic children -->
                     <StackPanel x:Name="ChildrenSection" Visibility="Collapsed">
-                        <TextBlock x:Name="ChildrenHeader" Text="Items" Style="{StaticResource SectionHeaderStyle}" />
                         <ListView x:Name="ChildrenList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
                     </StackPanel>
 
                     <!-- Media info -->
-                    <Expander x:Name="MediaInfo" Header="Media info" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,16,0,0" Visibility="Collapsed">
+                    <Expander x:Name="MediaInfo" Header="Media info" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,28,0,0" Visibility="Collapsed">
                         <StackPanel x:Name="MediaInfoPanel" Spacing="12" />
                     </Expander>
 
                     <StackPanel x:Name="CastSection" Visibility="Collapsed">
-                        <TextBlock Text="Cast &amp; crew" Style="{StaticResource SectionHeaderStyle}" />
-                        <ListView x:Name="CastList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PersonCardTemplate}" ItemClick="Person_Click" />
+                        <ListView x:Name="CastList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PersonCardTemplate}" ItemClick="Person_Click"
+                                  AutomationProperties.Name="Cast and crew" />
                     </StackPanel>
 
                     <StackPanel x:Name="SimilarSection" Visibility="Collapsed">
-                        <TextBlock Text="More like this" Style="{StaticResource SectionHeaderStyle}" />
-                        <ListView x:Name="SimilarList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
+                        <ListView x:Name="SimilarList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click"
+                                  AutomationProperties.Name="More like this" />
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- Load failure -->
+        <StackPanel x:Name="ErrorState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="420" Margin="24">
+            <FontIcon Glyph="&#xE783;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,8" />
+            <TextBlock Text="Couldn't load this title" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+            <TextBlock x:Name="ErrorText" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
+                <Button Content="Try again" Style="{StaticResource AccentButtonStyle}" Click="Retry_Click" />
+                <Button Content="Go back" Click="GoBack_Click" />
+            </StackPanel>
+        </StackPanel>
+
         <ProgressRing x:Name="Busy" IsActive="True" Width="40" Height="40" />
     </Grid>
 </Page>

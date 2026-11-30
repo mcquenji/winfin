@@ -66,6 +66,16 @@ public static class Navigator
         catch (Exception e) { App.Window.ShowMessage("Couldn't start playback", e.Message, InfoBarSeverity.Error); }
     }
 
+    /// <summary>The episode to continue a series with: an episode in progress first, otherwise the next unwatched one.</summary>
+    public static async Task<BaseItemDto?> NextEpisodeAsync(string seriesId, CancellationToken ct = default)
+    {
+        var resumeTask = App.Client.GetResumeAsync(1, seriesId, ct);
+        var nextUpTask = App.Client.GetNextUpAsync(1, seriesId, ct);
+        try { await Task.WhenAll(resumeTask, nextUpTask); } catch when (nextUpTask.IsCompletedSuccessfully) { }
+        var resume = resumeTask.IsCompletedSuccessfully ? resumeTask.Result.Items.FirstOrDefault() : null;
+        return resume ?? nextUpTask.Result.Items.FirstOrDefault();
+    }
+
     /// <summary>Common click handler for lists of <see cref="ItemViewModel"/>.</summary>
     public static void OnItemClick(object sender, ItemClickEventArgs e)
     {
@@ -78,33 +88,40 @@ public static class Navigator
         if (e.ClickedItem is ItemViewModel vm) Play(vm.Item);
     }
 
-    /// <summary>Attaches a right-click menu with play / details / played / favorite actions.</summary>
+    /// <summary>Attaches a right-click (and Shift+F10 / menu key) menu with play / details / played / favorite actions.</summary>
     public static void AttachContextMenu(ListViewBase list)
     {
         list.ContextRequested += (s, args) =>
         {
             if (args.OriginalSource is not FrameworkElement fe || fe.DataContext is not ItemViewModel vm) return;
-            var menu = Popups.Acrylic(new MenuFlyout());
-            if (vm.Item.IsPlayable)
-            {
-                Add(menu, "Play", "", () => Play(vm.Item));
-                if (vm.Item.UserData?.PlaybackPositionTicks > 0) Add(menu, "Play from beginning", "", () => Play(vm.Item, fromStart: true));
-            }
-            else if (vm.Item.IsSeries || vm.Item.IsSeason) Add(menu, "Play", "", () => _ = PlaySeriesAsync(vm.Item));
-            Add(menu, "Open details", "", () => OpenItem(vm.Item));
-            if (vm.Item.IsEpisode && vm.Item.SeriesId != null) Add(menu, "Go to series", "", () => App.Window.Navigate(typeof(ItemPage), vm.Item.SeriesId));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            Add(menu, vm.IsPlayed ? "Mark unwatched" : "Mark watched", vm.IsPlayed ? "" : "", async () =>
-            {
-                try { vm.UpdateUserData(await App.Client.SetPlayedAsync(vm.Id, !vm.IsPlayed)); } catch (Exception ex) { App.Window.ShowMessage("Failed", ex.Message, InfoBarSeverity.Error); }
-            });
-            Add(menu, vm.IsFavorite ? "Remove from favorites" : "Add to favorites", vm.IsFavorite ? "" : "", async () =>
-            {
-                try { vm.UpdateUserData(await App.Client.SetFavoriteAsync(vm.Id, !vm.IsFavorite)); } catch (Exception ex) { App.Window.ShowMessage("Failed", ex.Message, InfoBarSeverity.Error); }
-            });
+            var menu = BuildMenu(vm);
             if (args.TryGetPosition(fe, out var point)) menu.ShowAt(fe, point); else menu.ShowAt(fe);
             args.Handled = true;
         };
+    }
+
+    public static MenuFlyout BuildMenu(ItemViewModel vm)
+    {
+        var menu = Popups.Themed(new MenuFlyout());
+        if (vm.Item.IsPlayable)
+        {
+            bool resumable = vm.Item.UserData?.PlaybackPositionTicks > 0;
+            Add(menu, resumable ? "Resume" : "Play", "", () => Play(vm.Item));
+            if (resumable) Add(menu, "Play from beginning", "", () => Play(vm.Item, fromStart: true));
+        }
+        else if (vm.Item.IsSeries || vm.Item.IsSeason) Add(menu, "Play", "", () => _ = PlaySeriesAsync(vm.Item));
+        Add(menu, vm.Item.IsEpisode ? "Episode details" : "Details", "", () => OpenItem(vm.Item));
+        if (vm.Item.IsEpisode && vm.Item.SeriesId != null) Add(menu, "Go to series", "", () => App.Window.Navigate(typeof(ItemPage), vm.Item.SeriesId));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(menu, vm.IsPlayed ? "Mark as unwatched" : "Mark as watched", vm.IsPlayed ? "" : "", async () =>
+        {
+            try { vm.UpdateUserData(await App.Client.SetPlayedAsync(vm.Id, !vm.IsPlayed)); } catch (Exception ex) { App.Window.ShowMessage("Couldn't update watched state", ex.Message, InfoBarSeverity.Error); }
+        });
+        Add(menu, vm.IsFavorite ? "Remove from favorites" : "Add to favorites", vm.IsFavorite ? "" : "", async () =>
+        {
+            try { vm.UpdateUserData(await App.Client.SetFavoriteAsync(vm.Id, !vm.IsFavorite)); } catch (Exception ex) { App.Window.ShowMessage("Couldn't update favorites", ex.Message, InfoBarSeverity.Error); }
+        });
+        return menu;
     }
 
     private static void Add(MenuFlyout menu, string text, string glyph, Action action)

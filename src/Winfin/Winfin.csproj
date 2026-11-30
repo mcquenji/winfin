@@ -61,6 +61,8 @@
     <Manifest Include="$(ApplicationManifest)" />
     <Content Include="Assets\**\*.png" />
     <Content Include="Assets\AppIcon.ico" />
+    <!-- Loaded at runtime by ms-appx / file path: also copied next to the exe for unpackaged debug runs. -->
+    <Content Update="Assets\WinfinLogo.png;Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- libmpv is fetched by build/fetch-libmpv.ps1 (not committed: ~120 MB). -->

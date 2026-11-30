@@ -226,8 +226,8 @@ public sealed class JellyfinClient
     public Task<ItemsResult> GetUserViewsAsync(CancellationToken ct = default)
         => GetAsync($"/UserViews?userId={UserId}", Json.ItemsResult, ct);
 
-    public Task<ItemsResult> GetResumeAsync(int limit = 16, CancellationToken ct = default)
-        => GetAsync($"/UserItems/Resume?userId={UserId}&limit={limit}&mediaTypes=Video&fields={ListFields}&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1", Json.ItemsResult, ct);
+    public Task<ItemsResult> GetResumeAsync(int limit = 16, string? parentId = null, CancellationToken ct = default)
+        => GetAsync($"/UserItems/Resume?userId={UserId}&limit={limit}&mediaTypes=Video&fields={ListFields}&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1" + (parentId != null ? "&parentId=" + parentId : ""), Json.ItemsResult, ct);
 
     public Task<ItemsResult> GetNextUpAsync(int limit = 16, string? seriesId = null, CancellationToken ct = default)
         => GetAsync($"/Shows/NextUp?userId={UserId}&limit={limit}&fields={ListFields}&enableImageTypes=Primary,Backdrop,Thumb&imageTypeLimit=1&enableResumable=false&enableRewatching=false"

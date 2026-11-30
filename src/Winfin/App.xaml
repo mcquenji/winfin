@@ -22,7 +22,23 @@
             <Thickness x:Key="PageMargin">36,24,36,36</Thickness>
 
             <Style x:Key="SectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-                <Setter Property="Margin" Value="0,24,0,10" />
+                <Setter Property="Margin" Value="0,28,0,10" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            </Style>
+
+            <!-- Borderless button for secondary actions ("See all", "Show more"). -->
+            <Style x:Key="SubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="10,5" />
+            </Style>
+
+            <!-- Hero action toggles (watched / favorite): when on, they stay quiet (accent glyph on a neutral fill) so the
+                 accent-filled Play button remains the one primary action. -->
+            <Style x:Key="QuietToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                <Setter Property="Height" Value="40" />
+                <Setter Property="MinWidth" Value="40" />
             </Style>
 
             <!-- Watch progress on artwork: a 4 px bar on a dark track, so it reads on bright and dark images alike. -->

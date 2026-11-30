@@ -6,25 +6,29 @@
     xmlns:vm="using:Winfin.ViewModels"
     xmlns:jf="using:Winfin.Jellyfin">
 
-    <!-- Poster (2:3) card -->
+    <!-- Poster (2:3) card. Titles get two lines (fixed height, so rows stay aligned) and a tooltip with the full name. -->
     <DataTemplate x:Key="PosterCardTemplate" x:DataType="vm:ItemViewModel">
-        <StackPanel Width="{StaticResource PosterWidth}" Spacing="2">
+        <StackPanel Width="{StaticResource PosterWidth}" Spacing="2" ToolTipService.ToolTip="{x:Bind Title}"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
             <Grid Height="{StaticResource PosterHeight}" CornerRadius="8"
                   Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <FontIcon Glyph="&#xE8B2;" FontSize="36" Opacity="0.25" />
                 <Image Source="{x:Bind Poster}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind UnplayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Padding="7,2" CornerRadius="10" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        Margin="6" Padding="7,2" CornerRadius="10" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        ToolTipService.ToolTip="{x:Bind UnplayedTooltip, Mode=OneWay}">
                     <TextBlock Text="{x:Bind UnplayedBadge, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        ToolTipService.ToolTip="Watched">
                     <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
                 <Border Visibility="{x:Bind WatchedSeriesVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        ToolTipService.ToolTip="Watched">
                     <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="8,0,8,8">
@@ -35,22 +39,29 @@
                     <Border Style="{StaticResource CardProgressFill}" />
                 </Grid>
             </Grid>
-            <TextBlock Text="{x:Bind Title}" Margin="2,6,2,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
-            <TextBlock Text="{x:Bind Subtitle}" Margin="2,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+            <!-- Fixed-height caption block (two title lines + one detail line): the detail line follows the title
+                 directly, and every card in a row/grid keeps the same height. -->
+            <StackPanel Height="62" Margin="2,6,2,0" Spacing="2">
+                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxLines="2"
+                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+            </StackPanel>
         </StackPanel>
     </DataTemplate>
 
-    <!-- Landscape (16:9) card, used for continue watching / next up / episodes -->
+    <!-- Landscape (16:9) card, used for episode search results and other landscape shelves that open details. -->
     <DataTemplate x:Key="LandscapeCardTemplate" x:DataType="vm:ItemViewModel">
-        <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2">
+        <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2" ToolTipService.ToolTip="{x:Bind Title}"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
             <Grid Height="{StaticResource LandscapeHeight}" CornerRadius="8"
                   Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <FontIcon Glyph="&#xE714;" FontSize="36" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        ToolTipService.ToolTip="Watched">
                     <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="10,0,10,10">
@@ -67,9 +78,52 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- Episode list row -->
+    <!-- Landscape card that starts playback when clicked (continue watching / next up). A play glyph on the artwork
+         says what a click does; "More options" opens details and the other actions, also from the keyboard. -->
+    <DataTemplate x:Key="PlayCardTemplate" x:DataType="vm:ItemViewModel">
+        <StackPanel Width="{StaticResource LandscapeWidth}" Spacing="2" ToolTipService.ToolTip="{x:Bind PlayTooltip, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind PlayTooltip, Mode=OneWay}">
+            <Grid Height="{StaticResource LandscapeHeight}" CornerRadius="8"
+                  Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <FontIcon Glyph="&#xE714;" FontSize="36" Opacity="0.25" />
+                <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
+                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,22" Width="40" Height="40" CornerRadius="20"
+                        Background="#B3000000" BorderBrush="#40FFFFFF" BorderThickness="1">
+                    <FontIcon Glyph="&#xF5B0;" FontSize="16" Foreground="White" Margin="2,0,0,0" />
+                </Border>
+                <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="10,0,10,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{x:Bind ProgressDone, Mode=OneWay}" />
+                        <ColumnDefinition Width="{x:Bind ProgressLeft, Mode=OneWay}" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource CardProgressFill}" />
+                </Grid>
+            </Grid>
+            <Grid Margin="2,6,0,0" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <TextBlock Text="{x:Bind RemainingText, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+                <Button Grid.Column="1" Width="32" Height="32" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
+                        Click="More_Click" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+                    <FontIcon Glyph="&#xE712;" FontSize="16" />
+                </Button>
+            </Grid>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Episode list row: the row opens the episode, the play button on the thumbnail starts it. -->
     <DataTemplate x:Key="EpisodeRowTemplate" x:DataType="vm:ItemViewModel">
-        <Grid Padding="0,10" ColumnSpacing="18">
+        <Grid Padding="12,10" ColumnSpacing="18" CornerRadius="8" Background="{x:Bind CurrentBackground, Mode=OneWay}"
+              AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="240" />
                 <ColumnDefinition Width="*" />
@@ -79,9 +133,15 @@
                 <FontIcon Glyph="&#xE714;" FontSize="28" Opacity="0.25" />
                 <Image Source="{x:Bind Landscape}" Stretch="UniformToFill" />
                 <Border Visibility="{x:Bind PlayedVisibility, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        Margin="6" Width="24" Height="24" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                        ToolTipService.ToolTip="Watched">
                     <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 </Border>
+                <Button HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,22" Width="40" Height="40" CornerRadius="20" Padding="0"
+                        Background="#B3000000" BorderBrush="#40FFFFFF" BorderThickness="1" Foreground="White"
+                        Click="PlayEpisode_Click" ToolTipService.ToolTip="{x:Bind PlayTooltip, Mode=OneWay}" AutomationProperties.Name="{x:Bind PlayTooltip, Mode=OneWay}">
+                    <FontIcon Glyph="&#xF5B0;" FontSize="16" Margin="2,0,0,0" />
+                </Button>
                 <Grid Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource CardProgressTrack}" Margin="10,0,10,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{x:Bind ProgressDone, Mode=OneWay}" />
@@ -91,6 +151,10 @@
                 </Grid>
             </Grid>
             <StackPanel Grid.Column="1" Spacing="4">
+                <Border Visibility="{x:Bind CurrentVisibility, Mode=OneWay}" HorizontalAlignment="Left" Padding="8,2" CornerRadius="4" Margin="0,0,0,2"
+                        Background="{ThemeResource AccentFillColorDefaultBrush}">
+                    <TextBlock Text="Current episode" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                </Border>
                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis">
                     <Run Text="{x:Bind Item.IndexNumber}" /><Run Text=". " /><Run Text="{x:Bind Item.Name}" />
                 </TextBlock>
@@ -104,10 +168,11 @@
 
     <!-- Person card -->
     <DataTemplate x:Key="PersonCardTemplate" x:DataType="vm:PersonViewModel">
-        <StackPanel Width="110" Spacing="4">
+        <StackPanel Width="110" Spacing="4" ToolTipService.ToolTip="{x:Bind Name}">
             <PersonPicture Width="96" Height="96" ProfilePicture="{x:Bind Image}" DisplayName="{x:Bind Name}" />
-            <TextBlock Text="{x:Bind Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}" />
-            <TextBlock Text="{x:Bind Role}" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+            <TextBlock Text="{x:Bind Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxLines="2"
+                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+            <TextBlock Text="{x:Bind Role}" TextAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxLines="2"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
         </StackPanel>
     </DataTemplate>
