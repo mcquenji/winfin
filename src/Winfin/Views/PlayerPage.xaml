@@ -103,48 +103,6 @@
                 </Grid>
             </Grid>
 
-            <!-- Skip / up next -->
-            <StackPanel Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,12" Spacing="10">
-                <!-- Skip intro / credits. With "after a countdown" the button fills up and "Don't skip" cancels. -->
-                <StackPanel x:Name="SkipPanel" Visibility="Collapsed" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                    <Button x:Name="SkipCancelButton" Visibility="Collapsed" Click="SkipCancel_Click" AllowFocusOnInteraction="False"
-                            Content="Don't skip" Padding="18,10" FontSize="16" CornerRadius="8" Foreground="White"
-                            Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Stretch" />
-                    <Button x:Name="SkipButton" Click="Skip_Click" AllowFocusOnInteraction="False"
-                            Padding="22,10" CornerRadius="8" Background="{StaticResource SkipAcrylicBrush}" Foreground="Black" BorderThickness="0">
-                        <Button.Resources>
-                            <AcrylicBrush x:Key="ButtonBackgroundPointerOver" TintColor="#FFFFFF" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFFFFFFF" />
-                            <AcrylicBrush x:Key="ButtonBackgroundPressed" TintColor="#D8D8D8" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFD8D8D8" />
-                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="Black" />
-                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="Black" />
-                        </Button.Resources>
-                        <StackPanel Spacing="5" MinWidth="110">
-                            <TextBlock x:Name="SkipText" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                            <ProgressBar x:Name="SkipProgress" Visibility="Collapsed" Minimum="0" Maximum="1" Foreground="Black" Background="#33000000" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-                <Border x:Name="UpNextCard" Visibility="Collapsed" CornerRadius="10" Padding="14" Width="380"
-                        Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="140" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid Height="79" CornerRadius="6" Background="#22FFFFFF">
-                            <Image x:Name="UpNextImage" Stretch="UniformToFill" />
-                        </Grid>
-                        <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock x:Name="UpNextLabel" Text="Up next" Foreground="#CCFFFFFF" Style="{StaticResource CaptionTextBlockStyle}" />
-                            <TextBlock x:Name="UpNextTitle" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
-                                <Button x:Name="UpNextPlay" Content="Play now" Style="{StaticResource AccentButtonStyle}" Click="UpNextPlay_Click" AllowFocusOnInteraction="False" />
-                                <Button Content="Hide" Click="UpNextHide_Click" AllowFocusOnInteraction="False" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-            </StackPanel>
 
             <!-- Bottom bar -->
             <Grid x:Name="BottomBar" Grid.Row="2" Padding="24,72,24,14">
@@ -241,6 +199,51 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- Skip / up next: outside the overlay, so they stay up while the controls are hidden. Placed right above
+             the bottom bar while it shows, lower down while it's hidden (see PlaceSkipHost). -->
+        <StackPanel x:Name="SkipHost" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,48" Spacing="10">
+            <StackPanel.RenderTransform><TranslateTransform x:Name="SkipHostShift" /></StackPanel.RenderTransform>
+            <!-- Skip intro / credits. With "after a countdown" the button fills up and "Don't skip" cancels. -->
+            <StackPanel x:Name="SkipPanel" Visibility="Collapsed" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="SkipCancelButton" Visibility="Collapsed" Click="SkipCancel_Click" AllowFocusOnInteraction="False"
+                        Content="Don't skip" Padding="18,10" FontSize="16" CornerRadius="8" Foreground="White"
+                        Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Stretch" />
+                <Button x:Name="SkipButton" Click="Skip_Click" AllowFocusOnInteraction="False"
+                        Padding="22,10" CornerRadius="8" Background="{StaticResource SkipAcrylicBrush}" Foreground="Black" BorderThickness="0">
+                    <Button.Resources>
+                        <AcrylicBrush x:Key="ButtonBackgroundPointerOver" TintColor="#FFFFFF" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFFFFFFF" />
+                        <AcrylicBrush x:Key="ButtonBackgroundPressed" TintColor="#D8D8D8" TintOpacity="0.8" TintLuminosityOpacity="0.95" FallbackColor="#FFD8D8D8" />
+                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="Black" />
+                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="Black" />
+                    </Button.Resources>
+                    <StackPanel Spacing="5" MinWidth="110">
+                        <TextBlock x:Name="SkipText" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <ProgressBar x:Name="SkipProgress" Visibility="Collapsed" Minimum="0" Maximum="1" Foreground="Black" Background="#33000000" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <Border x:Name="UpNextCard" Visibility="Collapsed" CornerRadius="10" Padding="14" Width="380"
+                    Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Height="79" CornerRadius="6" Background="#22FFFFFF">
+                        <Image x:Name="UpNextImage" Stretch="UniformToFill" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock x:Name="UpNextLabel" Text="Up next" Foreground="#CCFFFFFF" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock x:Name="UpNextTitle" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                            <Button x:Name="UpNextPlay" Content="Play now" Style="{StaticResource AccentButtonStyle}" Click="UpNextPlay_Click" AllowFocusOnInteraction="False" />
+                            <Button Content="Hide" Click="UpNextHide_Click" AllowFocusOnInteraction="False" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
 
         <!-- Toast -->
         <Border x:Name="ToastBorder" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,90,0,0"

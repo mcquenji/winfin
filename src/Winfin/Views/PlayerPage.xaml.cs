@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
@@ -134,6 +135,7 @@ public sealed partial class PlayerPage : Page
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekArea.SizeChanged += (_, _) => DrawChapters();
+        BottomBar.SizeChanged += (_, _) => PlaceSkipHost(animate: false);
         Root.SizeChanged += (_, e) => { ApplySubPos(); UpdateCompactLayout(e.NewSize.Width); };
         // Keyboard users: tabbing into the controls shows them and keeps them up while a control has focus.
         Overlay.GotFocus += (_, e) =>
@@ -142,7 +144,8 @@ public sealed partial class PlayerPage : Page
             if (_overlayKeyboardFocus) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
         };
         Overlay.LostFocus += (_, _) => _overlayKeyboardFocus = false;
-        foreach (var bar in new FrameworkElement[] { BottomBar, TopBar })
+        // Hovering the skip buttons counts as using the controls too: the cursor stays visible over them.
+        foreach (var bar in new FrameworkElement[] { BottomBar, TopBar, SkipHost })
         {
             bar.PointerEntered += (_, _) => _pointerOverControls = true;
             bar.PointerExited += (_, _) => { _pointerOverControls = false; _lastPointerMove = DateTime.UtcNow; };
@@ -858,6 +861,34 @@ public sealed partial class PlayerPage : Page
         else { FadeInStoryboard.Stop(); FadeOutStoryboard.Begin(); Overlay.IsHitTestVisible = false; PreviewBox.Visibility = Visibility.Collapsed; }
         ShowCursor(visible);
         ApplySubPos();
+        PlaceSkipHost(animate: true);
+    }
+
+    private Storyboard? _skipHostSlide;
+
+    /// <summary>
+    /// The skip buttons and up-next card stay on screen when the controls hide: right above the bottom bar while it
+    /// shows (as before), lower down in the picture while it's hidden, sliding between the two.
+    /// </summary>
+    private void PlaceSkipHost(bool animate)
+    {
+        double y = _controlsVisible ? -Math.Max(0, BottomBar.ActualHeight + 12 - SkipHost.Margin.Bottom) : 0;
+        _skipHostSlide?.Stop();
+        if (!animate) { SkipHostShift.Y = y; return; }
+        var slide = new DoubleAnimation
+        {
+            From = SkipHostShift.Y,
+            To = y,
+            Duration = TimeSpan.FromMilliseconds(_controlsVisible ? 150 : 300),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(slide, SkipHostShift);
+        Storyboard.SetTargetProperty(slide, "Y");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(slide);
+        storyboard.Completed += (_, _) => SkipHostShift.Y = y;
+        _skipHostSlide = storyboard;
+        storyboard.Begin();
     }
 
     /// <summary>
