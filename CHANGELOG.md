@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.16](https://github.com/mcquenji/winfin/compare/v0.1.15...v0.1.16) (2026-11-30)
+
+
+### Bug Fixes
+
+* **library:** fill the row with whole poster columns instead of leaving a gap on the right ([f545c86](https://github.com/mcquenji/winfin/commit/f545c864996908ef15ce01fe7b69266522d41966))
+
 ## [0.1.15](https://github.com/mcquenji/winfin/compare/v0.1.14...v0.1.15) (2026-11-30)
 
 
