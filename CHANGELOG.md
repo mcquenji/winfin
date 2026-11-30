@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.22](https://github.com/mcquenji/winfin/compare/v0.1.21...v0.1.22) (2026-11-30)
+
+
+### Bug Fixes
+
+* **player:** credits chapter before an after-credits scene, and the next episode always plays ([ee2ca4c](https://github.com/mcquenji/winfin/commit/ee2ca4cbd255e17d442983e8a85a6ec4b7332ec5))
+
 ## [0.1.21](https://github.com/mcquenji/winfin/compare/v0.1.20...v0.1.21) (2026-11-30)
 
 
