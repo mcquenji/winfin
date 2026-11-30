@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.17](https://github.com/mcquenji/winfin/compare/v0.1.16...v0.1.17) (2026-11-30)
+
+
+### Bug Fixes
+
+* screen saver during playback, player shortcuts, popup halos, volume flyout state and stale pages ([0473d60](https://github.com/mcquenji/winfin/commit/0473d6053c57e568370fb37ea708022d1cd45ef3))
+
 ## [0.1.16](https://github.com/mcquenji/winfin/compare/v0.1.15...v0.1.16) (2026-11-30)
 
 
