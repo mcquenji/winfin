@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.13](https://github.com/mcquenji/winfin/compare/v0.1.12...v0.1.13) (2026-11-30)
+
+
+### Features
+
+* **ui:** clearer playback actions, recovery states and keyboard support across the app ([130d0d9](https://github.com/mcquenji/winfin/commit/130d0d990a0381e758db2504ebb0284efd658d8a))
+
 ## [0.1.12](https://github.com/mcquenji/winfin/compare/v0.1.11...v0.1.12) (2026-11-29)
 
 
