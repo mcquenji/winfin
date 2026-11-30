@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.18](https://github.com/mcquenji/winfin/compare/v0.1.17...v0.1.18) (2026-11-30)
+
+
+### Features
+
+* acrylic popups and banners, auto-skip with a cancellable countdown, and working credits detection ([36bf4b7](https://github.com/mcquenji/winfin/commit/36bf4b7bee3d9e941b28ec95c8bdbaeef268fb3b))
+
 ## [0.1.17](https://github.com/mcquenji/winfin/compare/v0.1.16...v0.1.17) (2026-11-30)
 
 
