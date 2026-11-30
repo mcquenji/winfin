@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.15](https://github.com/mcquenji/winfin/compare/v0.1.14...v0.1.15) (2026-11-30)
+
+
+### Features
+
+* **ui:** artwork play targets, clearer play labels and calmer section layouts ([ec0e58a](https://github.com/mcquenji/winfin/commit/ec0e58a411f0b916d0557ecfbb99c5c3ff8ddffa))
+
 ## [0.1.14](https://github.com/mcquenji/winfin/compare/v0.1.13...v0.1.14) (2026-11-30)
 
 
