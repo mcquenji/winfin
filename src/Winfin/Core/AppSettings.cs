@@ -21,7 +21,7 @@ public enum QualityProfile { Fast, Balanced, HighQuality }
 public enum AppTheme { System, Light, Dark }
 public enum AssOverride { Keep, Scale, Force }
 
-/// <summary>What happens when playback reaches an intro, recap, credits or preview.</summary>
+/// <summary>What happens when playback reaches an intro, recap, credits, preview or ad.</summary>
 public enum SkipMode
 {
     /// <summary>Nothing automatic (the skip button still shows if enabled).</summary>
@@ -94,6 +94,8 @@ public sealed class AppSettings
     public SkipMode SkipCredits { get; set; }
     public SkipMode SkipRecap { get; set; }
     public SkipMode SkipPreview { get; set; }
+    /// <summary>Ads (Jellyfin "Commercial" segments). Always skipped right away up to 0.1.22, so that stays the default.</summary>
+    public SkipMode SkipAds { get; set; } = SkipMode.On;
     /// <summary>Countdown before a <see cref="SkipMode.Delayed"/> skip.</summary>
     public int SkipDelaySeconds { get; set; } = 5;
     // Up to 0.1.16 auto-skip was on/off: read once and turned into the modes above (see SettingsService.Migrate).

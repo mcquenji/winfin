@@ -143,6 +143,7 @@ public sealed partial class SettingsPage : Page
         Select(SkipRecapBox, S.SkipRecap.ToString());
         Select(SkipCreditsBox, S.SkipCredits.ToString());
         Select(SkipPreviewBox, S.SkipPreview.ToString());
+        Select(SkipAdsBox, S.SkipAds.ToString());
         SkipDelayBox.Value = S.SkipDelaySeconds;
         ChapterDetectToggle.IsOn = S.DetectSegmentsFromChapters;
         ExtraOptionsBox.Text = S.ExtraMpvOptions;
@@ -310,6 +311,7 @@ public sealed partial class SettingsPage : Page
         S.SkipRecap = Enum.Parse<SkipMode>(TagOf(SkipRecapBox));
         S.SkipCredits = Enum.Parse<SkipMode>(TagOf(SkipCreditsBox));
         S.SkipPreview = Enum.Parse<SkipMode>(TagOf(SkipPreviewBox));
+        S.SkipAds = Enum.Parse<SkipMode>(TagOf(SkipAdsBox));
         S.DetectSegmentsFromChapters = ChapterDetectToggle.IsOn;
 
         S.Theme = Enum.Parse<AppTheme>(TagOf(ThemeBox));

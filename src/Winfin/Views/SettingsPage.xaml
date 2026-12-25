@@ -278,7 +278,7 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE740;" /></tk:SettingsCard.HeaderIcon>
                 <ToggleSwitch x:Name="FullscreenToggle" Toggled="Setting_Changed" />
             </tk:SettingsCard>
-            <tk:SettingsExpander Header="Next episode" Description="Automatically continue with the next episode.">
+            <tk:SettingsExpander Header="Next episode" Description="Automatically continue with the next episode, or with the next title when you play a collection.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE893;" /></tk:SettingsExpander.HeaderIcon>
                 <ToggleSwitch x:Name="AutoNextToggle" Toggled="Setting_Changed" />
                 <tk:SettingsExpander.Items>
@@ -290,7 +290,7 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <tk:SettingsExpander Header="Intro, recap and credits" Description="Uses Jellyfin media segments (e.g. from the Intro Skipper plugin), or the file's chapters and subtitles as a fallback.">
+            <tk:SettingsExpander Header="Intros, recaps, credits and ads" Description="Uses Jellyfin media segments (e.g. from the Intro Skipper plugin), or the file's chapters and subtitles as a fallback.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEB9D;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard Header="Show skip buttons"><ToggleSwitch x:Name="SkipButtonsToggle" Toggled="Setting_Changed" /></tk:SettingsCard>
@@ -317,6 +317,13 @@
                     </tk:SettingsCard>
                     <tk:SettingsCard Header="Skip previews automatically">
                         <ComboBox x:Name="SkipPreviewBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip previews automatically">
+                            <ComboBoxItem Content="Off" Tag="Off" />
+                            <ComboBoxItem Content="Right away" Tag="On" />
+                            <ComboBoxItem Content="After a countdown" Tag="Delayed" />
+                        </ComboBox>
+                    </tk:SettingsCard>
+                    <tk:SettingsCard Header="Skip ads automatically">
+                        <ComboBox x:Name="SkipAdsBox" MinWidth="200" SelectionChanged="Setting_Changed" AutomationProperties.Name="Skip ads automatically">
                             <ComboBoxItem Content="Off" Tag="Off" />
                             <ComboBoxItem Content="Right away" Tag="On" />
                             <ComboBoxItem Content="After a countdown" Tag="Delayed" />

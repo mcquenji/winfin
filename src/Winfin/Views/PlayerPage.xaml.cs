@@ -1044,7 +1044,7 @@ public sealed partial class PlayerPage : Page
         "Outro" => S.SkipCredits,
         "Recap" => S.SkipRecap,
         "Preview" => S.SkipPreview,
-        "Commercial" => SkipMode.On,
+        "Commercial" => S.SkipAds,
         _ => SkipMode.Off,
     };
 
