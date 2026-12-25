@@ -57,6 +57,9 @@ public sealed partial class MainWindow : Window
         // control disappears, focus would land on it, out of reach of the page's shortcuts.
         AppTitleBar.IsTabStop = false;
         Popups.KeepSuggestionsInWindow(SearchBox);
+        _suggestions = new SearchSuggestions(SearchBox);
+        // Wide enough for titles in the dropdown (it is as wide as the field) where the window has the room.
+        Root.SizeChanged += (_, e) => SearchBox.Width = Math.Clamp(e.NewSize.Width * 0.36, 320, 560);
     }
 
     /// <summary>Bumped when the server has the latest position / watched state after playback (see PlaybackReported).</summary>
@@ -148,18 +151,28 @@ public sealed partial class MainWindow : Window
                 {
                     case "settings": Navigate(typeof(SettingsPage)); break;
                     case { Length: > 0 } p when p.StartsWith("search:"): Navigate(typeof(SearchPage), p[7..]); break;
+                    case { Length: > 0 } p when p.StartsWith("type:"):
+                        // Like typing in the search field (the text arrives as user input).
+                        await Task.Delay(1500);
+                        FocusSearch();
+                        if (Shelf.FindChild<TextBox>(SearchBox) is TextBox field) field.SelectedText = p[5..];
+                        break;
                     case { Length: > 0 } p when p.StartsWith("library:"):
                         var lib = Shell != null ? await Shell.FindLibraryAsync(p[8..]) : null;
                         Navigate(typeof(LibraryPage), lib != null ? LibraryArgs.ForLibrary(lib) : new LibraryArgs { ParentId = p[8..], Title = "Library", CollectionType = "tvshows" });
                         break;
                 }
-                if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), openId);
+                if (Environment.GetEnvironmentVariable("WINFIN_DEV_OPEN") is { Length: > 0 } openId) Navigate(typeof(ItemPage), new ItemArgs(await DevItemIdAsync(openId)));
                 if (Environment.GetEnvironmentVariable("WINFIN_DEV_PLAY") is { Length: > 0 } playId)
+                {
+                    var play = await App.Client.GetItemAsync(await DevItemIdAsync(playId));
                     OpenPlayer(new PlayRequest
                     {
-                        Item = await App.Client.GetItemAsync(playId),
+                        Item = await Navigator.PlayableForAsync(play) ?? play,
+                        CollectionId = play.IsCollection ? play.Id : null,
                         StartTicks = double.TryParse(Environment.GetEnvironmentVariable("WINFIN_DEV_START"), System.Globalization.CultureInfo.InvariantCulture, out var startSec) ? (long)(startSec * 10_000_000) : null,
                     });
+                }
             }
             catch (Jellyfin.JellyfinException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
             {
@@ -184,6 +197,12 @@ public sealed partial class MainWindow : Window
         }
         _ = CheckForUpdatesAsync();
     }
+
+    /// <summary>Developer hooks take an item id or "Type:name" (e.g. "BoxSet:Godzilla Collection").</summary>
+    private static async Task<string> DevItemIdAsync(string id)
+        => id.Split(':', 2) is [var type, var name]
+            ? (await App.Client.GetItemsAsync(new Jellyfin.JellyfinClient.ItemQuery { SearchTerm = name, IncludeItemTypes = type, Limit = 1 })).Items.FirstOrDefault()?.Id ?? id
+            : id;
 
     private async Task CheckForUpdatesAsync()
     {
@@ -280,9 +299,13 @@ public sealed partial class MainWindow : Window
         UpdateCaptionColors();
     }
 
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private readonly SearchSuggestions _suggestions;
+
+    /// <summary>Starts a title from the search dropdown right away, without opening its page.</summary>
+    public void PlaySuggestion(Jellyfin.BaseItemDto item)
     {
-        if (!string.IsNullOrWhiteSpace(args.QueryText)) Navigate(typeof(SearchPage), args.QueryText.Trim());
+        _suggestions.Close();
+        _ = Navigator.PlayAnyAsync(item);
     }
 
     public void FocusSearch(bool selectAll = false)

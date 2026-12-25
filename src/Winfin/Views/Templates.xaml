@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Winfin.ViewModels"
+    xmlns:views="using:Winfin.Views"
     xmlns:jf="using:Winfin.Jellyfin">
 
     <!-- Poster (2:3) card. Titles get two lines (fixed height, so rows stay aligned) and a tooltip with the full name. -->
@@ -175,4 +176,43 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
         </StackPanel>
     </DataTemplate>
+
+    <!-- Search dropdown: the row opens the title, its play button starts it right away. -->
+    <DataTemplate x:Key="SearchTitleSuggestionTemplate" x:DataType="vm:ItemViewModel">
+        <Grid Height="62" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibleName}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid Width="34" Height="50" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+                <FontIcon Glyph="&#xE8B2;" FontSize="14" Opacity="0.25" />
+                <Image Source="{x:Bind Poster}" Stretch="UniformToFill" />
+            </Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="{x:Bind KindSubtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+            </StackPanel>
+            <!-- Taking focus from the search field would close the list before the click arrives. -->
+            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="40" Padding="0" CornerRadius="20" VerticalAlignment="Center"
+                    AllowFocusOnInteraction="False" Click="PlaySuggestion_Click"
+                    ToolTipService.ToolTip="{x:Bind PlayTooltip}" AutomationProperties.Name="{x:Bind PlayTooltip}">
+                <FontIcon Glyph="&#xF5B0;" FontSize="16" />
+            </Button>
+        </Grid>
+    </DataTemplate>
+    <DataTemplate x:Key="SearchAllSuggestionTemplate" x:DataType="views:SearchAllSuggestion">
+        <Grid ColumnSpacing="12" Height="40" AutomationProperties.Name="{x:Bind Text}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <FontIcon Glyph="&#xE721;" FontSize="14" Width="34" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{x:Bind Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Grid>
+    </DataTemplate>
+    <views:SearchSuggestionTemplateSelector x:Key="SearchSuggestionTemplates"
+                                            Title="{StaticResource SearchTitleSuggestionTemplate}"
+                                            SearchAll="{StaticResource SearchAllSuggestionTemplate}" />
 </ResourceDictionary>

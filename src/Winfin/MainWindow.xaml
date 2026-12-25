@@ -26,7 +26,19 @@
                             MinWidth="320"
                             MaxWidth="560"
                             VerticalAlignment="Center"
-                            QuerySubmitted="SearchBox_QuerySubmitted" />
+                            UpdateTextOnSelect="False"
+                            ItemTemplateSelector="{StaticResource SearchSuggestionTemplates}">
+                <AutoSuggestBox.Resources>
+                    <!-- Room for all the rows (see SearchSuggestions) without scrolling. -->
+                    <x:Double x:Key="AutoSuggestListMaxHeight">600</x:Double>
+                </AutoSuggestBox.Resources>
+                <AutoSuggestBox.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="Padding" Value="12,0,8,0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </AutoSuggestBox.ItemContainerStyle>
+            </AutoSuggestBox>
             </TitleBar.Content>
         </TitleBar>
 

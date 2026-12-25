@@ -17,7 +17,9 @@
 - **Your languages, your order.** Rank the audio and subtitle languages you like (e.g. Japanese audio, English subtitles). *Smart* mode turns subtitles on automatically when the audio is in another language: Japanese audio gets English subtitles, English audio only gets signs.
 - **It remembers your choices.** Switch to a different subtitle track once, and the rest of the series uses it too.
 - **Missing subtitles? Found for you.** If an episode has no subtitles in your language, Winfin searches subtitle sites (Jimaku, OpenSubtitles, SubDL, or your server's own plugins), adds the best match and saves it to Jellyfin so every device gets it. You can also search by hand.
-- **Binge-friendly.** Skip intros, recaps and credits with one click or automatically, and the next episode starts on its own.
+- **Binge-friendly.** Skip intros, recaps, credits and ads with one click or automatically, and the next episode starts on its own.
+- **Collections.** See what else belongs to a movie's collection right on its page, and play a whole collection back to back.
+- **Find it, play it.** Results drop down while you type; open one, or press its play button to start watching right away.
 - **Pick up where you left off.** Progress and watched status sync with Jellyfin, so you can continue on any device.
 - **Feels like Windows.** Clean Fluent design with light and dark mode, seek previews, chapters, keyboard shortcuts and fullscreen. Sign in with your password or a Quick Connect code.
 - **Always up to date.** Winfin updates itself whenever a new version is released.

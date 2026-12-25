@@ -187,7 +187,7 @@ public sealed partial class SearchPage : Page
     }
 
     /// <summary>Exact title matches first, then titles starting with the query, then word starts, then the rest.</summary>
-    private static List<BaseItemDto> Rank(List<BaseItemDto> items, string query)
+    internal static List<BaseItemDto> Rank(List<BaseItemDto> items, string query)
         => items.Select((item, index) => (item, index)).OrderBy(x => Score(x.item, query)).ThenBy(x => x.index).Select(x => x.item).ToList();
 
     /// <summary>Cards that fit in one row of the results column.</summary>

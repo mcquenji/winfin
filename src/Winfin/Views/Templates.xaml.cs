@@ -10,7 +10,13 @@ public sealed partial class Templates : ResourceDictionary
 
     private void PlayEpisode_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ItemViewModel vm) Navigator.Play(vm.Item);
+        if ((sender as FrameworkElement)?.DataContext is ItemViewModel vm) Navigator.Play(vm.Item, collectionId: vm.CollectionId);
+    }
+
+    /// <summary>Play button in the search dropdown.</summary>
+    private void PlaySuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ItemViewModel vm) App.Window.PlaySuggestion(vm.Item);
     }
 
     private void More_Click(object sender, RoutedEventArgs e)
