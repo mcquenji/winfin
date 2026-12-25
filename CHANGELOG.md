@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.23](https://github.com/mcquenji/winfin/compare/v0.1.22...v0.1.23) (2026-12-25)
+
+
+### Features
+
+* **library:** collections on movie and show pages, and playing through a collection ([79017ab](https://github.com/mcquenji/winfin/commit/79017ab4163b5740a20f423882c27418cfc5054a))
+* **player:** choose whether ads are skipped, like intros and credits ([3dfa038](https://github.com/mcquenji/winfin/commit/3dfa0382bc16add324ae6e7b6410df6175f1deb8))
+* **search:** results drop down while typing, to open or play right away ([ffb739f](https://github.com/mcquenji/winfin/commit/ffb739fa2a2ef6109dad37cfc72e304696eac94c))
+
 ## [0.1.22](https://github.com/mcquenji/winfin/compare/v0.1.21...v0.1.22) (2026-11-30)
 
 
