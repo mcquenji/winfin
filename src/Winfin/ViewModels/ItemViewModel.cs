@@ -23,6 +23,8 @@ public sealed partial class ItemViewModel : ObservableObject
     }
 
     public string Id => Item.Id;
+    /// <summary>The collection this card is shown in: opening or playing it from here continues through that collection.</summary>
+    public string? CollectionId { get; init; }
     public string Title => Item.IsEpisode && !_episodeTitleFirst ? Item.SeriesName ?? Item.Name ?? "" : Item.Name ?? "";
 
     /// <summary>Marks the episode that the current page is about (shown highlighted in "More episodes").</summary>
@@ -88,6 +90,16 @@ public sealed partial class ItemViewModel : ObservableObject
             }
             if (Item.IsSeason) return Item.UserData?.UnplayedItemCount is int u && u > 0 ? $"{u} unwatched" : "";
             return Item.ProductionYear?.ToString() ?? "";
+        }
+    }
+
+    /// <summary>What it is and the year or episode ("Movie · 2014"), for lists that mix all kinds of titles.</summary>
+    public string KindSubtitle
+    {
+        get
+        {
+            var kind = Item.Type switch { "Movie" => "Movie", "Series" => "Show", "BoxSet" => "Collection", _ => "" };
+            return string.Join(" · ", new[] { kind, Subtitle }.Where(s => s.Length > 0));
         }
     }
 

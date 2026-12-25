@@ -126,6 +126,9 @@
                         <ListView x:Name="ChildrenList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PosterCardTemplate}" ItemClick="Child_Click" />
                     </StackPanel>
 
+                    <!-- "More in [collection]" rows, one per collection this title belongs to (see LoadCollectionsAsync) -->
+                    <StackPanel x:Name="CollectionsSection" />
+
                     <StackPanel x:Name="CastSection" Visibility="Collapsed">
                         <ListView x:Name="CastList" Style="{StaticResource HorizontalRowListView}" ItemTemplate="{StaticResource PersonCardTemplate}" ItemClick="Person_Click"
                                   AutomationProperties.Name="Cast and crew" />

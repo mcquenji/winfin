@@ -58,8 +58,9 @@ public sealed partial class ItemPage : Page
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
-        if (e.Parameter is not string id) return;
-        await LoadAsync(id, e.NavigationMode == NavigationMode.Back);
+        if (e.Parameter is not ItemArgs args) return;
+        _collectionId = args.CollectionId;
+        await LoadAsync(args.Id, e.NavigationMode == NavigationMode.Back);
         // Developer hook for automated screenshots: open the subtitle search dialog once.
         if (!_devSubsShown && Environment.GetEnvironmentVariable("WINFIN_DEV_SUBS") == "1" && _item?.IsPlayable == true)
         {
@@ -71,6 +72,8 @@ public sealed partial class ItemPage : Page
     private static bool _devSubsShown;
 
     private string? _id;
+    /// <summary>The collection this page was opened from: playing from here continues through it.</summary>
+    private string? _collectionId;
 
     private async Task LoadAsync(string id, bool refresh)
     {
@@ -219,33 +222,33 @@ public sealed partial class ItemPage : Page
             // Still working out which episode to continue with.
             PlayButton.IsEnabled = false;
             RestartButton.Visibility = Visibility.Collapsed;
-            PlayText.Text = "Finding your episode…";
+            PlayText.Text = _item?.IsCollection == true ? "Finding your title…" : "Finding your episode…";
             AutomationProperties.SetName(PlayButton, PlayText.Text);
             return;
         }
-        if (_noEpisodes && t == null)
+        if (_nothingToPlay && t == null)
         {
             PlayButton.IsEnabled = false;
             RestartButton.Visibility = Visibility.Collapsed;
-            PlayText.Text = "No episodes yet";
+            PlayText.Text = _item?.IsCollection == true ? "Nothing to play yet" : "No episodes yet";
             PlayTargetText.Visibility = Visibility.Collapsed;
             AutomationProperties.SetName(PlayButton, PlayText.Text);
             return;
         }
-        PlayButton.IsEnabled = t != null || _item?.IsSeries == true || _item?.IsSeason == true || _item?.Type == "BoxSet";
+        PlayButton.IsEnabled = t != null || _item?.IsSeries == true || _item?.IsSeason == true;
         RestartButton.Visibility = pos > 0 ? Visibility.Visible : Visibility.Collapsed;
-        bool otherEpisode = t != null && t != _item && t.IsEpisode;
-        string code = otherEpisode ? " " + ItemViewModel.EpisodeCode(t!) : "";
+        bool other = t != null && t != _item;
+        string code = other && t!.IsEpisode && _item?.IsCollection != true ? " " + ItemViewModel.EpisodeCode(t!) : "";
         PlayText.Text = pos > 0 ? $"Resume{code}" : $"Play{code}";
-        // Which episode, and where it picks up, spelled out next to the button.
-        if (otherEpisode)
+        // Which episode or title, and where it picks up, spelled out next to the button.
+        if (other)
         {
             var left = t!.RunTimeTicks is long total && pos > 0 ? $" · {ItemViewModel.FormatRuntime(TimeSpan.FromTicks(total - pos))} left" : "";
-            PlayTargetText.Text = $"{t.Name}{left}";
+            PlayTargetText.Text = $"{(_item?.IsCollection == true && t.IsEpisode ? $"{t.SeriesName} {ItemViewModel.EpisodeCode(t)} · {t.Name}" : t.Name)}{left}";
             PlayTargetText.Visibility = Visibility.Visible;
         }
         else PlayTargetText.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetName(PlayButton, otherEpisode ? $"{PlayText.Text}, {PlayTargetText.Text}" : pos > 0 ? $"Resume from {FormatTime(TimeSpan.FromTicks(pos))}" : PlayText.Text);
+        AutomationProperties.SetName(PlayButton, other ? $"{PlayText.Text}, {PlayTargetText.Text}" : pos > 0 ? $"Resume from {FormatTime(TimeSpan.FromTicks(pos))}" : PlayText.Text);
     }
 
     private void UpdateToggleLabels()
@@ -398,6 +401,7 @@ public sealed partial class ItemPage : Page
             _playTargetLoading = true;
             UpdatePlayButton();
             _ = ResolvePlayTargetAsync(nextUpTask, item);
+            _ = LoadCollectionsAsync(item);
             _ = LoadSimilarAsync(item);
             if (!await LoadSeasonsAsync(item.Id)) return;
             // Open the season of the episode to continue with, if that's known quickly.
@@ -421,20 +425,66 @@ public sealed partial class ItemPage : Page
             _ = FillSeasonsAsync(item.SeriesId, item.SeasonId);
             await LoadEpisodesAsync(item.SeasonId);
         }
-        else if (item.Type == "BoxSet" || item.IsFolder)
+        else if (item.IsCollection || item.IsFolder)
         {
-            var children = await App.Client.GetItemsAsync(new JellyfinClient.ItemQuery { ParentId = item.Id, Recursive = false, SortBy = "PremiereDate,ProductionYear,SortName", Limit = 200 });
-            ChildrenList.ItemsSource = children.Items.Select(i => new ItemViewModel(i)).ToList();
+            // Playing a title from here goes on through the collection.
+            string? collectionId = item.IsCollection ? item.Id : null;
+            _playTargetLoading = item.IsCollection;
+            UpdatePlayButton();
+            List<BaseItemDto> children;
+            try { children = await App.Client.GetCollectionItemsAsync(item.Id); }
+            catch { _playTargetLoading = false; UpdatePlayButton(); throw; }
+            ChildrenList.ItemsSource = children.Select(i => new ItemViewModel(i) { CollectionId = collectionId }).ToList();
             if (ChildrenSection.Children.Count > 1) ChildrenSection.Children.RemoveAt(0);
-            ChildrenSection.Children.Insert(0, Shelf.Header(item.Type == "BoxSet" ? "In this collection" : "Items", ChildrenList));
-            ChildrenSection.Visibility = children.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _playTarget = children.Items.FirstOrDefault(i => i.IsPlayable && i.UserData?.Played != true) ?? children.Items.FirstOrDefault(i => i.IsPlayable);
+            ChildrenSection.Children.Insert(0, Shelf.Header(item.IsCollection ? "In this collection" : "Items", ChildrenList));
+            ChildrenSection.Visibility = children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            try
+            {
+                _playTarget = await Navigator.PlayableInCollectionAsync(children);
+                _nothingToPlay = _playTarget == null;
+            }
+            catch (Exception ex) { Log.Warn("Finding what to play in the collection failed: " + ex.Message); }
+            _playTargetLoading = false;
             UpdatePlayButton();
         }
         else if (item.IsMovie)
         {
+            _ = LoadCollectionsAsync(item);
             _ = LoadSimilarAsync(item);
         }
+    }
+
+    /// <summary>
+    /// "More in [collection]" for each collection this title belongs to: its other titles, and "See all" for the
+    /// collection's own page.
+    /// </summary>
+    private async Task LoadCollectionsAsync(BaseItemDto item)
+    {
+        try
+        {
+            var collections = await App.Client.GetCollectionsOfAsync(item.Id);
+            var loaded = await Task.WhenAll(collections.Take(4).Select(async c => (collection: c, titles: await App.Client.GetCollectionItemsAsync(c.Id))));
+            if (_item?.Id != item.Id) return;
+            CollectionsSection.Children.Clear();
+            foreach (var (collection, titles) in loaded)
+            {
+                var others = titles.Where(t => t.Id != item.Id).Select(t => new ItemViewModel(t) { CollectionId = collection.Id }).ToList();
+                if (others.Count == 0) continue;
+                string title = $"More in {collection.Name}";
+                var list = new ListView
+                {
+                    Style = (Style)Application.Current.Resources["HorizontalRowListView"],
+                    ItemTemplate = (DataTemplate)Application.Current.Resources["PosterCardTemplate"],
+                    ItemsSource = others,
+                };
+                AutomationProperties.SetName(list, title);
+                list.ItemClick += Navigator.OnItemClick;
+                Navigator.AttachContextMenu(list);
+                CollectionsSection.Children.Add(Shelf.Header(title, list, () => Navigator.OpenItem(collection)));
+                CollectionsSection.Children.Add(list);
+            }
+        }
+        catch (Exception ex) { Log.Warn("Loading the title's collections failed: " + ex.Message); }
     }
 
     private async Task LoadSimilarAsync(BaseItemDto item)
@@ -448,7 +498,7 @@ public sealed partial class ItemPage : Page
         catch { }
     }
 
-    private bool _noEpisodes;
+    private bool _nothingToPlay;
 
     private async Task ResolvePlayTargetAsync(Task<BaseItemDto?> nextUpTask, BaseItemDto series)
     {
@@ -462,7 +512,7 @@ public sealed partial class ItemPage : Page
             {
                 var eps = (await App.Client.GetEpisodesAsync(series.Id)).Items;
                 _playTarget = eps.FirstOrDefault(e => e.UserData?.Played != true) ?? eps.FirstOrDefault();
-                _noEpisodes = eps.Count == 0;
+                _nothingToPlay = eps.Count == 0;
             }
             catch (Exception ex) { Log.Warn("Episode list for play target failed: " + ex.Message); }
         }
@@ -562,7 +612,7 @@ public sealed partial class ItemPage : Page
         {
             var eps = await App.Client.GetEpisodesAsync(seriesId, seasonId);
             if (version != _episodesVersion) return; // a newer season was picked meanwhile
-            foreach (var ep in eps.Items) _episodes.Add(new ItemViewModel(ep) { IsCurrent = _item.IsEpisode && ep.Id == _item.Id });
+            foreach (var ep in eps.Items) _episodes.Add(new ItemViewModel(ep) { IsCurrent = _item.IsEpisode && ep.Id == _item.Id, CollectionId = _collectionId });
             if (eps.Items.Count == 0)
             {
                 EpisodesMessageText.Text = "No episodes in this season yet.";
@@ -622,15 +672,17 @@ public sealed partial class ItemPage : Page
 
     // ------------------------------------------------------------------ actions
 
+    private string? PlayCollectionId => _item?.IsCollection == true ? _item.Id : _collectionId;
+
     private async void Play_Click(object sender, RoutedEventArgs e)
     {
-        if (_playTarget != null) Navigator.Play(_playTarget);
-        else if (_item != null && (_item.IsSeries || _item.IsSeason)) await Navigator.PlaySeriesAsync(_item);
+        if (_playTarget != null) Navigator.Play(_playTarget, collectionId: PlayCollectionId);
+        else if (_item != null && (_item.IsSeries || _item.IsSeason)) await Navigator.PlayAnyAsync(_item, _collectionId);
     }
 
     private void Restart_Click(object sender, RoutedEventArgs e)
     {
-        if (_playTarget != null) Navigator.Play(_playTarget, fromStart: true);
+        if (_playTarget != null) Navigator.Play(_playTarget, fromStart: true, collectionId: PlayCollectionId);
     }
 
     private async void Played_Click(object sender, RoutedEventArgs e)
@@ -640,7 +692,7 @@ public sealed partial class ItemPage : Page
         {
             UpdateToggleLabels();
             _item.UserData = await App.Client.SetPlayedAsync(_item.Id, PlayedToggle.IsChecked == true);
-            if (_item.IsSeries || _item.IsSeason) await LoadAsync(_item.Id, true);
+            if (_item.IsSeries || _item.IsSeason || _item.IsCollection) await LoadAsync(_item.Id, true);
             else if (_episodes.FirstOrDefault(v => v.Id == _item.Id) is ItemViewModel row) row.UpdateUserData(_item.UserData);
         }
         catch (Exception ex) { PlayedToggle.IsChecked = !PlayedToggle.IsChecked; UpdateToggleLabels(); App.Window.ShowMessage("Couldn't update watched state", ex.Message, InfoBarSeverity.Error); }
@@ -664,7 +716,7 @@ public sealed partial class ItemPage : Page
 
     private void ParentLink_Click(object sender, RoutedEventArgs e)
     {
-        if (ParentLink.Tag is string id) App.Window.Navigate(typeof(ItemPage), id);
+        if (ParentLink.Tag is string id) App.Window.Navigate(typeof(ItemPage), new ItemArgs(id, _collectionId));
     }
 
     private void Episode_Click(object sender, ItemClickEventArgs e)
@@ -673,7 +725,7 @@ public sealed partial class ItemPage : Page
         if (e.ClickedItem is not ItemViewModel vm) return;
         // The current episode's row is a "you are here" marker: it takes you back up to its details.
         if (vm.IsCurrent) Scroller.ChangeView(null, 0, null);
-        else Navigator.OpenItem(vm.Item);
+        else Navigator.OpenItem(vm.Item, vm.CollectionId);
     }
 
     private void Child_Click(object sender, ItemClickEventArgs e) => Navigator.OnItemClick(sender, e);

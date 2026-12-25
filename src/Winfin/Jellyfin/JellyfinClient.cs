@@ -286,6 +286,17 @@ public sealed class JellyfinClient
     public Task<ItemsResult> GetSimilarAsync(string id, int limit = 12, CancellationToken ct = default)
         => GetAsync($"/Items/{id}/Similar?userId={UserId}&limit={limit}&fields={ListFields}", Json.ItemsResult, ct);
 
+    /// <summary>The titles in a collection, in release order (also the order they play in).</summary>
+    public async Task<List<BaseItemDto>> GetCollectionItemsAsync(string collectionId, CancellationToken ct = default)
+        => (await GetItemsAsync(new ItemQuery { ParentId = collectionId, Recursive = false, SortBy = "PremiereDate,ProductionYear,SortName", Limit = 200 }, ct).ConfigureAwait(false)).Items;
+
+    /// <summary>The collections a title belongs to. Older servers can't tell (no such endpoint): none.</summary>
+    public async Task<List<BaseItemDto>> GetCollectionsOfAsync(string itemId, CancellationToken ct = default)
+    {
+        try { return (await GetAsync($"/Items/{itemId}/Collections?userId={UserId}&fields={ListFields}", Json.ItemsResult, ct).ConfigureAwait(false)).Items; }
+        catch (JellyfinException e) when (e.Status == HttpStatusCode.NotFound) { return []; }
+    }
+
     public Task<UserItemDataDto> SetPlayedAsync(string id, bool played, CancellationToken ct = default)
         => SendAsync(Req(played ? HttpMethod.Post : HttpMethod.Delete, $"/UserPlayedItems/{id}?userId={UserId}"), Json.UserItemDataDto, ct);
 

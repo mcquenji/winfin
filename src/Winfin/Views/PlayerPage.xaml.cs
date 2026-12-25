@@ -50,6 +50,10 @@ public sealed partial class PlayerPage : Page
     private List<MediaSegmentDto> _segments = [];
     private readonly HashSet<string> _autoSkipped = new();
     private BaseItemDto? _next, _prev;
+    /// <summary>The collection being played through, if any (see LoadNeighboursAsync).</summary>
+    private string? _collectionId;
+    /// <summary>There can be a next / previous title: an episode, or a title played from a collection.</summary>
+    private bool _inSequence;
     private DateTime _lastReport;
     private bool _lastPaused;
 
@@ -92,8 +96,14 @@ public sealed partial class PlayerPage : Page
         SpeedButton.Visibility = StatsButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         MoreButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         SeekBackButton.Visibility = SeekForwardButton.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
-        PrevButton.Visibility = NextButton.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSequenceButtons();
     }
+
+    private void UpdateSequenceButtons()
+        => PrevButton.Visibility = NextButton.Visibility = _inSequence && !_tiny ? Visibility.Visible : Visibility.Collapsed;
+
+    private string PrevLabel => _prev is { IsEpisode: false } ? "Previous in collection" : "Previous episode";
+    private string NextLabel => _next is { IsEpisode: false } ? "Next in collection" : "Next episode";
 
     private void More_Click(object sender, RoutedEventArgs e)
     {
@@ -108,8 +118,11 @@ public sealed partial class PlayerPage : Page
             }
             Item("Back 10 seconds", "\uED3C", "", () => SeekRelative(-10));
             Item("Forward 30 seconds", "\uED3D", "", () => SeekRelative(30));
-            Item("Previous episode", "\uE892", "P", () => _ = PlayNeighbourAsync(_prev), _prev != null);
-            Item("Next episode", "\uE893", "N", () => _ = PlayNeighbourAsync(_next), _next != null);
+            if (_inSequence)
+            {
+                Item(PrevLabel, "\uE892", "P", () => _ = PlayNeighbourAsync(_prev), _prev != null);
+                Item(NextLabel, "\uE893", "N", () => _ = PlayNeighbourAsync(_next), _next != null);
+            }
             menu.Items.Add(new MenuFlyoutSeparator());
         }
         var speed = new MenuFlyoutSubItem { Text = $"Playback speed ({SpeedText.Text})", Icon = new FontIcon { Glyph = "\uEC4A" } };
@@ -176,6 +189,7 @@ public sealed partial class PlayerPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         if (e.Parameter is not PlayRequest req) return;
+        _collectionId = req.CollectionId;
         App.Window.FullscreenChanged += OnFullscreenChanged;
         App.Window.Closed += Window_Closed;
         App.Window.Activated += Window_Activated;
@@ -654,35 +668,69 @@ public sealed partial class PlayerPage : Page
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Warn("Fetching dialogue subtitles for intro/credits detection failed: " + e.Message); }
     }
+    /// <summary>
+    /// The previous / next title: the show's episodes in order, and in a collection its titles in the order its page
+    /// lists them. A show in a collection plays its episodes first, then the collection goes on.
+    /// </summary>
     private async Task LoadNeighboursAsync(BaseItemDto item, CancellationToken ct)
     {
-        PrevButton.Visibility = NextButton.Visibility = item.IsEpisode ? Visibility.Visible : Visibility.Collapsed;
-        if (!item.IsEpisode || item.SeriesId == null) return;
+        bool episode = item.IsEpisode && item.SeriesId != null;
+        _inSequence = item.IsEpisode || _collectionId != null;
+        UpdateSequenceButtons();
+        BaseItemDto? prev = null, next = null;
         try
         {
-            var eps = (await App.Client.GetEpisodesAsync(item.SeriesId, null, ct)).Items;
-            int i = eps.FindIndex(e => e.Id == item.Id);
-            if (i < 0) return;
-            _prev = i > 0 ? eps[i - 1] : null;
-            _next = i + 1 < eps.Count ? eps[i + 1] : null;
-            PrevButton.IsEnabled = _prev != null;
-            _media?.SetNavigation(_prev != null, _next != null);
-            NextButton.IsEnabled = _next != null;
-            if (_next != null)
+            List<BaseItemDto> titles = [];
+            if (_collectionId != null)
             {
-                UpNextTitle.Text = $"{ItemViewModel.EpisodeCode(_next)} · {_next.Name}";
-                // Warm the subtitle cache for the next episode once the current one has settled.
-                var nextId = _next.Id;
-                _ = Task.Run(async () =>
-                {
-                    try { await Task.Delay(TimeSpan.FromSeconds(20), ct); await SubtitleCache.PrefetchAsync(App.Client, nextId, ct); }
-                    catch (OperationCanceledException) { }
-                });
-                var img = App.Client.LandscapeImage(_next, 400);
-                UpNextImage.Source = img != null ? new BitmapImage(new Uri(img)) { DecodePixelWidth = 280 } : null;
+                // Without the collection, a show still goes on with its own episodes.
+                try { titles = await App.Client.GetCollectionItemsAsync(_collectionId, ct); }
+                catch (Exception e) when (e is not OperationCanceledException) { Log.Warn("Loading the collection being played failed: " + e.Message); }
+            }
+            int at = titles.FindIndex(t => t.Id == item.Id);
+            if (at < 0 && episode)
+            {
+                var eps = (await App.Client.GetEpisodesAsync(item.SeriesId!, null, ct)).Items;
+                int i = eps.FindIndex(e => e.Id == item.Id);
+                if (i > 0) prev = eps[i - 1];
+                if (i >= 0 && i + 1 < eps.Count) next = eps[i + 1];
+                at = titles.FindIndex(t => t.Id == item.SeriesId || t.Id == item.SeasonId);
+            }
+            if (at >= 0)
+            {
+                for (int i = at - 1; i >= 0 && prev == null; i--)
+                    if (!titles[i].IsCollection) prev = await Navigator.PlayableForAsync(titles[i], ct);
+                for (int i = at + 1; i < titles.Count && next == null; i++)
+                    if (!titles[i].IsCollection) next = await Navigator.PlayableForAsync(titles[i], ct);
             }
         }
-        catch { }
+        catch (OperationCanceledException) { return; }
+        catch (Exception e) { Log.Warn("Finding the next title failed: " + e.Message); }
+        if (ct.IsCancellationRequested) return;
+
+        _prev = prev;
+        _next = next;
+        PrevButton.IsEnabled = _prev != null;
+        NextButton.IsEnabled = _next != null;
+        ToolTipService.SetToolTip(PrevButton, PrevLabel + " (P)");
+        ToolTipService.SetToolTip(NextButton, NextLabel + " (N)");
+        AutomationProperties.SetName(PrevButton, PrevLabel);
+        AutomationProperties.SetName(NextButton, NextLabel);
+        _media?.SetNavigation(_prev != null, _next != null);
+        if (_next == null) return;
+
+        UpNextTitle.Text = !_next.IsEpisode ? _next.Name ?? ""
+            : _next.SeriesId == item.SeriesId ? $"{ItemViewModel.EpisodeCode(_next)} · {_next.Name}"
+            : TitleFor(_next);
+        // Warm the subtitle cache for the next title once the current one has settled.
+        var nextId = _next.Id;
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(20), ct); await SubtitleCache.PrefetchAsync(App.Client, nextId, ct); }
+            catch (OperationCanceledException) { }
+        });
+        var img = App.Client.LandscapeImage(_next, 400);
+        UpNextImage.Source = img != null ? new BitmapImage(new Uri(img)) { DecodePixelWidth = 280 } : null;
     }
 
     // =================================================================== end of file / next

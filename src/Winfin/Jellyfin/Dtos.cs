@@ -215,6 +215,8 @@ public sealed class BaseItemDto
     [JsonIgnore] public bool IsSeries => Type == "Series";
     [JsonIgnore] public bool IsSeason => Type == "Season";
     [JsonIgnore] public bool IsMovie => Type == "Movie";
+    /// <summary>A Jellyfin collection ("box set") of movies and shows.</summary>
+    [JsonIgnore] public bool IsCollection => Type == "BoxSet";
     [JsonIgnore] public bool IsPlayable => !IsFolder && MediaType is "Video" or null && Type is not ("Series" or "Season" or "BoxSet" or "Folder" or "CollectionFolder" or "Person");
     [JsonIgnore] public TimeSpan? RunTime => RunTimeTicks is long t ? TimeSpan.FromTicks(t) : null;
     public string? ProviderId(string key) => ProviderIds != null && ProviderIds.TryGetValue(key, out var v) && !string.IsNullOrEmpty(v) ? v : null;

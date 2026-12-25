@@ -20,11 +20,11 @@ public sealed partial class ShellPage : Page
         Nav.Loaded += (_, _) => { if (Nav.SettingsItem is NavigationViewItem s) s.Content = "Settings"; };
     }
 
-    /// <summary>The library nav items, once loaded (used by developer hooks).</summary>
+    /// <summary>A library by id or name, once the libraries are loaded (used by developer hooks).</summary>
     public async Task<BaseItemDto?> FindLibraryAsync(string id)
     {
         for (int i = 0; i < 50 && _libraryItems.Count == 0; i++) await Task.Delay(100);
-        return _libraryItems.Select(n => n.Tag as BaseItemDto).FirstOrDefault(v => v?.Id == id);
+        return _libraryItems.Select(n => n.Tag as BaseItemDto).FirstOrDefault(v => v?.Id == id || string.Equals(v?.Name, id, StringComparison.OrdinalIgnoreCase));
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
