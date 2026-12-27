@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Winfin.Views.SubtitleOptionsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Width="300" Spacing="12">
+        <TextBlock Text="For this video only. Defaults are in Settings." Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <StackPanel Spacing="4">
+            <TextBlock x:Name="DelayText" Text="Timing: in sync with the file" />
+            <Grid>
+                <TextBlock Text="← Earlier" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Later →" HorizontalAlignment="Right" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button x:Name="FirstControl" Content="−0.5" Click="Delay_Click" Tag="-0.5" AutomationProperties.Name="Show subtitles 0.5 seconds earlier" />
+                <Button Content="−0.1" Click="Delay_Click" Tag="-0.1" AutomationProperties.Name="Show subtitles 0.1 seconds earlier" />
+                <Button Content="Reset" Click="Delay_Click" Tag="0" AutomationProperties.Name="Reset subtitle delay" />
+                <Button Content="+0.1" Click="Delay_Click" Tag="0.1" AutomationProperties.Name="Show subtitles 0.1 seconds later" />
+                <Button Content="+0.5" Click="Delay_Click" Tag="0.5" AutomationProperties.Name="Show subtitles 0.5 seconds later" />
+            </StackPanel>
+            <TextBlock Text="Z / X adjust the delay while watching." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+        <Slider x:Name="ScaleSlider" Header="Size" Minimum="0.5" Maximum="2.5" StepFrequency="0.05" ValueChanged="Scale_Changed" />
+        <StackPanel Spacing="0">
+            <Slider x:Name="RaiseSlider" Header="Raise subtitles" Minimum="0" Maximum="50" StepFrequency="1" ValueChanged="Raise_Changed" />
+            <TextBlock Text="Signs and lines placed at the top stay where they are." Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <!-- Radio buttons, not a dropdown: its list would be a third popup on top of the menu and its submenu. -->
+        <RadioButtons x:Name="StylingChoice" Header="Styled (ASS) subtitles" SelectionChanged="Styling_Changed">
+            <RadioButton Content="Keep original styling" Tag="no" />
+            <RadioButton Content="Original styling, scaled" Tag="scale" />
+            <RadioButton Content="Override with my style" Tag="force" />
+        </RadioButtons>
+    </StackPanel>
+</UserControl>

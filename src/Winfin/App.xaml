@@ -32,6 +32,11 @@
             </Style>
             <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource WinfinMenuFlyoutPresenterStyle}" />
 
+            <!-- Controls inside a menu (see MenuFlyoutPanelItem). -->
+            <ControlTemplate x:Key="MenuFlyoutPanelItemTemplate" TargetType="MenuFlyoutItem">
+                <Border x:Name="Host" Padding="12,8" Background="Transparent" />
+            </ControlTemplate>
+
             <!-- Let the window's Mica show through the main content area (like the Windows 11 Settings app). -->
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />

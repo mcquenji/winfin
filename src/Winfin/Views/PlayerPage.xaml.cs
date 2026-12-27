@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -83,7 +85,7 @@ public sealed partial class PlayerPage : Page
     private bool _compact;
     private bool _tiny;
     private double _lastKnownPos;
-    private bool _volumeFromKeyboard, _subOptionsFromKeyboard;
+    private bool _volumeFromKeyboard;
 
     /// <summary>
     /// Narrow windows keep play, time, volume, audio, subtitles and fullscreen; speed and statistics move into a
@@ -170,7 +172,6 @@ public sealed partial class PlayerPage : Page
             bar.PointerExited += (_, _) => { _pointerOverControls = false; _lastPointerMove = DateTime.UtcNow; };
         }
         Popups.Themed(VolumeFlyout);
-        Popups.Themed(SubOptionsFlyout);
         VolumeFlyout.Opened += (_, _) => _flyoutsOpen++;
         VolumeFlyout.Opening += (_, _) =>
         {
@@ -181,12 +182,6 @@ public sealed partial class PlayerPage : Page
         {
             _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
             if (_volumeFromKeyboard) VolumeButton.Focus(FocusState.Keyboard); else FocusPlayer();
-        };
-        SubOptionsFlyout.Opened += (_, _) => _flyoutsOpen++;
-        SubOptionsFlyout.Closed += (_, _) =>
-        {
-            _flyoutsOpen = Math.Max(0, _flyoutsOpen - 1);
-            if (_subOptionsFromKeyboard) SubsButton.Focus(FocusState.Keyboard); else FocusPlayer();
         };
     }
 
@@ -1566,11 +1561,7 @@ public sealed partial class PlayerPage : Page
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        var options = new MenuFlyoutItem { Text = "Subtitle options…", Icon = new FontIcon { Glyph = "\uE8D2" } };
-        ToolTipService.SetToolTip(options, "Timing, size, position and styling");
-        bool menuFromKeyboard = SubsButton.FocusState == FocusState.Keyboard;
-        options.Click += (_, _) => DispatcherQueue.TryEnqueue(() => ShowSubOptions(menuFromKeyboard));
-        menu.Items.Add(options);
+        menu.Items.Add(SubtitleOptionsMenu());
         var download = new MenuFlyoutItem { Text = "Download subtitles…", Icon = new FontIcon { Glyph = "" } };
         download.Click += async (_, _) => await OpenSubtitleSearchAsync();
         menu.Items.Add(download);
@@ -1669,7 +1660,7 @@ public sealed partial class PlayerPage : Page
                     case "audio": AudioButton_Click(AudioButton, new RoutedEventArgs()); break;
                     case "subs": SubsButton_Click(SubsButton, new RoutedEventArgs()); break;
                     case "speed": SpeedButton_Click(SpeedButton, new RoutedEventArgs()); break;
-                    case "suboptions": ShowSubOptions(false); break;
+                    case "suboptions": SubsButton_Click(SubsButton, new RoutedEventArgs()); _ = DevOpenSubOptionsAsync(); break;
                     case "volume": VolumeFlyout.ShowAt(VolumeButton); break;
                 }
             }
@@ -1677,74 +1668,30 @@ public sealed partial class PlayerPage : Page
         });
     }
 
-    // =================================================================== subtitle options flyout
+    // =================================================================== subtitle options
 
-    private bool _subOptionsInit;
+    /// <summary>The submenu it returned last, for the developer hook that opens it.</summary>
+    private MenuFlyoutSubItem? _subOptionsMenu;
 
-    /// <summary>
-    /// Opens subtitle options at the top right of the picture, where they don't cover the dialogue being tuned.
-    /// </summary>
-    private void ShowSubOptions(bool fromKeyboard)
+    /// <summary>"Subtitle options": a submenu holding the controls themselves.</summary>
+    private MenuFlyoutSubItem SubtitleOptionsMenu()
     {
-        _subOptionsFromKeyboard = fromKeyboard;
-        double x = Math.Max(16, Overlay.ActualWidth - 24);
-        SubOptionsFlyout.ShowAt(Overlay, new FlyoutShowOptions
-        {
-            Position = new Windows.Foundation.Point(x, 76),
-            Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
-            ShowMode = FlyoutShowMode.Standard,
-        });
+        var panel = new SubtitleOptionsPanel(() => _mpv, 100 - _userSubPos, raised => { _userSubPos = 100 - raised; ApplySubPos(); });
+        var item = new MenuFlyoutPanelItem(panel) { Text = "Subtitle options" };
+        var menu = new MenuFlyoutSubItem { Text = "Subtitle options", Icon = new FontIcon { Glyph = "\uE8D2" } };
+        menu.Items.Add(item);
+        // Submenus focus their first command. This one has none, so when it was opened from the keyboard, start on its first control.
+        bool keyboard = false;
+        menu.GotFocus += (_, _) => keyboard = menu.FocusState == FocusState.Keyboard;
+        item.Loaded += (_, _) => { if (keyboard) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, panel.FocusFirst); };
+        return _subOptionsMenu = menu;
     }
 
-    private void UpdateSubOptionHeaders()
+    private async Task DevOpenSubOptionsAsync()
     {
-        // ValueChanged also fires while the page is still being built, before both sliders exist.
-        if (SubScaleSlider == null || SubPosSlider == null) return;
-        SubScaleSlider.Header = FormattableString.Invariant($"Size: {SubScaleSlider.Value:0.00}×");
-        SubPosSlider.Header = $"Raise subtitles: {SubPosSlider.Value:0} %";
-    }
-
-    private void SubOptions_Opened(object sender, object e)
-    {
-        if (_mpv == null) return;
-        _subOptionsInit = true;
-        SubDelayText.Text = DelayLabel(_mpv.SubDelay);
-        SubScaleSlider.Value = _mpv.GetDouble("sub-scale") ?? 1;
-        SubPosSlider.Value = 100 - _userSubPos;
-        var ov = _mpv.GetString("sub-ass-override") ?? "scale";
-        AssOverrideBox.SelectedItem = AssOverrideBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == ov) ?? AssOverrideBox.Items[1];
-        UpdateSubOptionHeaders();
-        _subOptionsInit = false;
-    }
-
-    private static string DelayLabel(double v) => v == 0 ? "Timing: in sync with the file"
-        : v < 0 ? FormattableString.Invariant($"Timing: {-v:0.0} s earlier") : FormattableString.Invariant($"Timing: {v:0.0} s later");
-
-    private void SubDelay_Click(object sender, RoutedEventArgs e)
-    {
-        if (_mpv == null || sender is not Button { Tag: string tag }) return;
-        double d = double.Parse(tag, CultureInfo.InvariantCulture);
-        double v = d == 0 ? 0 : Math.Round(_mpv.SubDelay + d, 2);
-        _mpv.SetProperty("sub-delay", v);
-        SubDelayText.Text = DelayLabel(v);
-    }
-
-    private void SubScale_Changed(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        UpdateSubOptionHeaders();
-        if (!_subOptionsInit) _mpv?.SetProperty("sub-scale", e.NewValue);
-    }
-    private void SubPos_Changed(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        UpdateSubOptionHeaders();
-        if (_subOptionsInit) return;
-        _userSubPos = 100 - Math.Round(e.NewValue);
-        ApplySubPos();
-    }
-
-    private void AssOverride_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_subOptionsInit && AssOverrideBox.SelectedItem is ComboBoxItem { Tag: string v }) _mpv?.SetProperty("sub-ass-override", v);
+        await Task.Delay(500);
+        if (_subOptionsMenu is not { IsLoaded: true } menu) return;
+        (FrameworkElementAutomationPeer.CreatePeerForElement(menu).GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider)?.Expand();
     }
 
     // =================================================================== keyboard
