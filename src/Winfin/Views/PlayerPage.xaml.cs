@@ -49,6 +49,8 @@ public sealed partial class PlayerPage : Page
     private List<Chapter> _chapters = [];
     private List<MediaSegmentDto> _segments = [];
     private readonly HashSet<string> _autoSkipped = new();
+    /// <summary>Segments answered with "Don't skip" (also in _autoSkipped).</summary>
+    private readonly HashSet<string> _skipDeclined = new();
     private BaseItemDto? _next, _prev;
     /// <summary>The collection being played through, if any (see LoadNeighboursAsync).</summary>
     private string? _collectionId;
@@ -150,13 +152,17 @@ public sealed partial class PlayerPage : Page
         SeekArea.SizeChanged += (_, _) => DrawChapters();
         BottomBar.SizeChanged += (_, _) => PlaceSkipHost(animate: false);
         Root.SizeChanged += (_, e) => { ApplySubPos(); UpdateCompactLayout(e.NewSize.Width); };
-        // Keyboard users: tabbing into the controls shows them and keeps them up while a control has focus.
-        Overlay.GotFocus += (_, e) =>
+        // Keyboard users: tabbing into the controls (or the skip buttons, which may be hidden with them) shows them and
+        // keeps them up while a control has focus.
+        foreach (var controls in new FrameworkElement[] { Overlay, SkipHost })
         {
-            _overlayKeyboardFocus = e.OriginalSource is Control { FocusState: FocusState.Keyboard };
-            if (_overlayKeyboardFocus) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
-        };
-        Overlay.LostFocus += (_, _) => _overlayKeyboardFocus = false;
+            controls.GotFocus += (_, e) =>
+            {
+                _overlayKeyboardFocus = e.OriginalSource is Control { FocusState: FocusState.Keyboard };
+                if (_overlayKeyboardFocus) { _lastPointerMove = DateTime.UtcNow; SetControlsVisible(true); }
+            };
+            controls.LostFocus += (_, _) => _overlayKeyboardFocus = false;
+        }
         // Hovering the skip buttons counts as using the controls too: the cursor stays visible over them.
         foreach (var bar in new FrameworkElement[] { BottomBar, TopBar, SkipHost })
         {
@@ -384,6 +390,7 @@ public sealed partial class PlayerPage : Page
         _upNextDismissed = false;
         _upNextDeadline = null;
         _autoSkipped.Clear();
+        _skipDeclined.Clear();
         _externalSubIndex.Clear();
         _segments = [];
         _serverSegments = [];
@@ -911,6 +918,7 @@ public sealed partial class PlayerPage : Page
         else { FadeInStoryboard.Stop(); FadeOutStoryboard.Begin(); Overlay.IsHitTestVisible = false; PreviewBox.Visibility = Visibility.Collapsed; }
         ShowCursor(visible);
         ApplySubPos();
+        UpdateSkipPanelVisible();
         PlaceSkipHost(animate: true);
     }
 
@@ -918,11 +926,12 @@ public sealed partial class PlayerPage : Page
 
     /// <summary>
     /// The skip buttons and up-next card stay on screen when the controls hide: right above the bottom bar while it
-    /// shows (as before), lower down in the picture while it's hidden, sliding between the two.
+    /// shows (as before), lower down in the picture while it's hidden, sliding between the two. After "Don't skip" the
+    /// skip button hides with the controls instead, in place.
     /// </summary>
     private void PlaceSkipHost(bool animate)
     {
-        double y = _controlsVisible ? -Math.Max(0, BottomBar.ActualHeight + 12 - SkipHost.Margin.Bottom) : 0;
+        double y = _controlsVisible || _skipWithControls ? -Math.Max(0, BottomBar.ActualHeight + 12 - SkipHost.Margin.Bottom) : 0;
         _skipHostSlide?.Stop();
         if (!animate) { SkipHostShift.Y = y; return; }
         var slide = new DoubleAnimation
@@ -939,6 +948,16 @@ public sealed partial class PlayerPage : Page
         storyboard.Completed += (_, _) => SkipHostShift.Y = y;
         _skipHostSlide = storyboard;
         storyboard.Begin();
+    }
+
+    /// <summary>The segment on screen was answered with "Don't skip": its skip button comes and goes with the controls.</summary>
+    private bool _skipWithControls;
+
+    private void UpdateSkipPanelVisible()
+    {
+        bool visible = _controlsVisible || !_skipWithControls;
+        SkipPanel.Opacity = visible ? 1 : 0; // fades, see OpacityTransition
+        SkipPanel.IsHitTestVisible = visible;
     }
 
     /// <summary>
@@ -1178,6 +1197,13 @@ public sealed partial class PlayerPage : Page
                 AutomationProperties.SetName(SkipButton, label);
             }
         }
+        bool withControls = show && key != null && _skipDeclined.Contains(key);
+        if (withControls != _skipWithControls)
+        {
+            _skipWithControls = withControls;
+            UpdateSkipPanelVisible();
+            PlaceSkipHost(animate: false);
+        }
         SkipProgress.Visibility = SkipCancelButton.Visibility = counting ? Visibility.Visible : Visibility.Collapsed;
         SkipPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1220,11 +1246,17 @@ public sealed partial class PlayerPage : Page
         if (SkipButton.Tag is MediaSegmentDto seg) SkipSegment(seg, automatic: false);
     }
 
-    /// <summary>"Don't skip": this segment plays; the button stays for skipping it by hand.</summary>
+    /// <summary>"Don't skip": this segment plays; the button for skipping it by hand shows along with the controls.</summary>
     private void SkipCancel_Click(object sender, RoutedEventArgs e)
     {
-        if (_countdownKey != null) _autoSkipped.Add(_countdownKey);
+        if (_countdownKey != null) { _autoSkipped.Add(_countdownKey); _skipDeclined.Add(_countdownKey); }
         _countdownKey = null;
+        // This button goes away under the pointer (or the keyboard focus), which must not keep the controls up. Touch
+        // can press it while they're hidden: show them once more, so the skip button is seen to leave with them.
+        _pointerOverControls = false;
+        _lastPointerMove = DateTime.UtcNow;
+        SetControlsVisible(true);
+        FocusPlayer();
         Toast("Not skipping");
     }
     private void UpNextPlay_Click(object sender, RoutedEventArgs e) => _ = PlayNeighbourAsync(_next);

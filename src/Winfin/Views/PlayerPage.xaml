@@ -200,12 +200,14 @@
             </Grid>
         </Grid>
 
-        <!-- Skip / up next: outside the overlay, so they stay up while the controls are hidden. Placed right above
-             the bottom bar while it shows, lower down while it's hidden (see PlaceSkipHost). -->
+        <!-- Skip / up next: outside the overlay, so they stay up while the controls are hidden (except the skip button
+             after "Don't skip"). Placed right above the bottom bar while it shows, lower down while it's hidden (see
+             PlaceSkipHost). -->
         <StackPanel x:Name="SkipHost" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,48" Spacing="10">
             <StackPanel.RenderTransform><TranslateTransform x:Name="SkipHostShift" /></StackPanel.RenderTransform>
             <!-- Skip intro / credits. With "after a countdown" the button fills up and "Don't skip" cancels. -->
             <StackPanel x:Name="SkipPanel" Visibility="Collapsed" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <StackPanel.OpacityTransition><ScalarTransition Duration="0:0:0.25" /></StackPanel.OpacityTransition>
                 <Button x:Name="SkipCancelButton" Visibility="Collapsed" Click="SkipCancel_Click" AllowFocusOnInteraction="False"
                         Content="Don't skip" Padding="18,10" FontSize="16" CornerRadius="8" Foreground="White"
                         Background="{StaticResource OverlayAcrylicBrush}" BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Stretch" />
