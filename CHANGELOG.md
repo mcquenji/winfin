@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.24](https://github.com/mcquenji/winfin/compare/v0.1.23...v0.1.24) (2026-12-27)
+
+
+### Bug Fixes
+
+* **player:** after "Don't skip", the skip button hides and returns with the controls ([e5da51e](https://github.com/mcquenji/winfin/commit/e5da51edc24063f5447ca51d6143c645923671c8))
+* **player:** subtitle options open as a submenu of the subtitle menu ([161854f](https://github.com/mcquenji/winfin/commit/161854f792f969cfc056d676ccdf3a14e1a73fda))
+
 ## [0.1.23](https://github.com/mcquenji/winfin/compare/v0.1.22...v0.1.23) (2026-12-25)
 
 
