@@ -73,7 +73,6 @@ public sealed partial class PlayerPage : Page
     private DateTime _lastPointerMove = DateTime.UtcNow;
     private bool _controlsVisible = true;
     private double _userSubPos = 100; // the user's chosen sub-pos; the controls raise it temporarily
-    private bool _cursorHidden;
     private bool _upNextDismissed;
     private DateTime? _upNextDeadline;
     private CancellationTokenSource? _toastCts;
@@ -241,7 +240,7 @@ public sealed partial class PlayerPage : Page
         _keyRoot?.RemoveHandler(KeyDownEvent, _keyHandler);
         _keyRoot = null;
         _timer.Stop();
-        ShowCursor(true);
+        ProtectedCursor = null;
         _ = ReportStoppedAsync();
         Teardown();
         App.Window.SetTitleText("Winfin");
@@ -416,13 +415,9 @@ public sealed partial class PlayerPage : Page
             _streamUrl = App.Client.GetDirectStreamUrl(item.Id, _source, _playSessionId);
 
             long start = startTicks ?? ResumeTicks(item);
-            var opts = new List<string>();
-            if (start > 0) opts.Add("start=" + (start / (double)TicksPerSecond).ToString("0.###", CultureInfo.InvariantCulture));
             _mpv!.SetPropertySync("force-media-title", TitleFor(item));
-            // keep-open pauses at the end of a file, and pause carries over to the next one: a new item always plays.
-            _mpv.SetPropertySync("pause", "no");
             Log.Info($"Playing {item.Name} ({item.Id}) direct from {_source.Container}, start {start / TicksPerSecond}s");
-            _mpv.Command("loadfile", _streamUrl, "replace", "-1", string.Join(',', opts));
+            _mpv.LoadFile(_streamUrl, start);
             _stopped = false;
 
             SetupTrickplay(item);
@@ -747,8 +742,11 @@ public sealed partial class PlayerPage : Page
 
     private async Task PlayNeighbourAsync(BaseItemDto? target)
     {
-        if (target == null) return;
+        // The countdown, EOF and a click can overlap while Jellyfin acknowledges the stop.
+        if (target == null || _stopped) return;
+        var ct = _itemCts.Token;
         await ReportStoppedAsync();
+        if (ct.IsCancellationRequested) return;
         await StartItemAsync(target, null, null);
     }
 
@@ -907,11 +905,13 @@ public sealed partial class PlayerPage : Page
 
     private void SetControlsVisible(bool visible)
     {
+        // The Windows volume overlay can restore the pointer without moving it or showing our controls.
+        if (visible != _controlsVisible) ProtectedCursor = visible ? null : BlankCursor.Value;
+        if (!visible) HideCursorOverVideo();
         if (visible == _controlsVisible) return;
         _controlsVisible = visible;
         if (visible) { FadeOutStoryboard.Stop(); FadeInStoryboard.Begin(); Overlay.IsHitTestVisible = true; }
         else { FadeInStoryboard.Stop(); FadeOutStoryboard.Begin(); Overlay.IsHitTestVisible = false; PreviewBox.Visibility = Visibility.Collapsed; }
-        ShowCursor(visible);
         ApplySubPos();
         UpdateSkipPanelVisible();
         PlaceSkipHost(animate: true);
@@ -1068,14 +1068,20 @@ public sealed partial class PlayerPage : Page
         VolumeSlider.Opacity = muted ? 0.5 : 1;
     }
 
-    private void ShowCursor(bool show)
+    private void HideCursorOverVideo()
     {
-        if (show == !_cursorHidden) return;
-        _cursorHidden = !show;
-        // WinUI owns the cursor: Win32 ShowCursor has no effect, so swap in a fully transparent cursor instead.
-        ProtectedCursor = show ? null : BlankCursor.Value;
-        // WinUI applies ProtectedCursor on the next mouse event; hide it right now as well.
-        if (!show && _blankHCursor != 0) SetCursor(_blankHCursor);
+        var cursor = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+        if (_blankHCursor == 0 || !GetCursorInfo(ref cursor) || cursor.Handle == _blankHCursor) return;
+
+        // SetCursor acts immediately. Never override another window, the title bar or a system flyout.
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Window);
+        var point = cursor.Position;
+        if (GetForegroundWindow() != hwnd || GetAncestor(WindowFromPoint(point), 2 /* GA_ROOT */) != hwnd
+            || !ScreenToClient(hwnd, ref point)) return;
+        var origin = Root.TransformToVisual(null).TransformPoint(default);
+        double scale = Root.XamlRoot.RasterizationScale;
+        double x = point.X / scale - origin.X, y = point.Y / scale - origin.Y;
+        if (x >= 0 && x < Root.ActualWidth && y >= 0 && y < Root.ActualHeight) SetCursor(_blankHCursor);
     }
 
     // =================================================================== segments / up next
@@ -1842,6 +1848,18 @@ public sealed partial class PlayerPage : Page
 
     private static readonly Lazy<InputCursor?> BlankCursor = new(CreateBlankCursor);
     private static nint _blankHCursor;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorInfo
+    {
+        public int Size, Flags;
+        public nint Handle;
+        public System.Drawing.Point Position;
+    }
+
+    [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CursorInfo info);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(System.Drawing.Point point);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flag);
+    [DllImport("user32.dll")] private static extern bool ScreenToClient(nint hwnd, ref System.Drawing.Point point);
     [DllImport("user32.dll")] private static extern nint SetCursor(nint cursor);
 
     /// <summary>A 32x32 cursor with every pixel transparent, wrapped through IInputCursorStaticsInterop.CreateFromHCursor.</summary>

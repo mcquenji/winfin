@@ -101,6 +101,16 @@ public sealed unsafe class MpvPlayer : IDisposable
 
     // ---------------- commands ----------------
 
+    public void LoadFile(string url, long startTicks)
+    {
+        // keep-open can pause the outgoing file right up to replacement. Apply pause=no
+        // to the incoming file, along with its start offset, before playback begins.
+        var options = "pause=no";
+        if (startTicks > 0)
+            options += FormattableString.Invariant($",start={startTicks / (double)TimeSpan.TicksPerSecond:0.###}");
+        Command("loadfile", url, "replace", "-1", options);
+    }
+
     /// <summary>Runs a command asynchronously (never blocks the caller on mpv's core lock).</summary>
     public void Command(params string[] args) => RunCommand(args, async: true);
 
