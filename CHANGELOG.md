@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.25](https://github.com/mcquenji/winfin/compare/v0.1.24...v0.1.25) (2026-12-30)
+
+
+### Features
+
+* install Winfin with Velopack and download updates from GitHub Releases ([84a18a7](https://github.com/mcquenji/winfin/commit/84a18a7e5881fce2d8ebd3f2fb94d7cd3d22b5e1))
+
+
+### Bug Fixes
+
+* **player:** start queued episodes playing and hide the cursor again after volume changes ([398e90a](https://github.com/mcquenji/winfin/commit/398e90a2e4c66a9f07d9655a1b97b16fbdf0e0e4))
+
 ## [0.1.24](https://github.com/mcquenji/winfin/compare/v0.1.23...v0.1.24) (2026-12-27)
 
 
