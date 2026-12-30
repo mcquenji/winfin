@@ -150,8 +150,8 @@ public sealed partial class SettingsPage : Page
 
         Select(ThemeBox, S.Theme.ToString());
         UpdatesToggle.IsOn = S.CheckForUpdates;
-        UpdateCard.Description = $"Version {App.Version}" + (App.Updates.IsPackaged ? "" : " (development build, updates disabled)");
-        CheckUpdatesButton.IsEnabled = App.Updates.IsPackaged;
+        UpdateCard.Description = $"Version {App.Version}" + (App.Updates.IsInstalled ? "" : " (development build, updates disabled)");
+        UpdatesToggle.IsEnabled = CheckUpdatesButton.IsEnabled = App.Updates.IsInstalled;
         AccountCard.Description = $"{S.UserName} on {S.ServerName} ({S.ServerUrl})";
         AboutCard.Description = $"Version {App.Version}";
         UpdateClearMemoryButton();
@@ -469,19 +469,23 @@ public sealed partial class SettingsPage : Page
         CheckUpdatesButton.IsEnabled = false;
         try
         {
-            if (await App.Updates.CheckAsync() is Version v)
+            UpdateCard.Description = "Checking for updates and downloading any new version…";
+            if (await App.Updates.CheckAsync() is string v)
             {
+                var message = $"Winfin {v} will install the next time you open the app.";
+                UpdateCard.Description = message;
+                if (!IsLoaded) return;
                 var dialog = new ContentDialog
                 {
                     XamlRoot = XamlRoot,
                     RequestedTheme = App.Window.CurrentTheme,
-                    Title = $"Winfin {v.ToString(3)} is available",
-                    Content = "Winfin will close, update and restart.",
-                    PrimaryButtonText = "Update now",
+                    Title = $"Winfin {v} is ready",
+                    Content = message,
+                    PrimaryButtonText = "Update and restart",
                     CloseButtonText = "Later",
                     DefaultButton = ContentDialogButton.Primary,
                 };
-                if (await dialog.ShowAsync() == ContentDialogResult.Primary) await App.Updates.InstallAsync();
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary) App.Updates.Restart();
             }
             else UpdateCard.Description = $"Version {App.Version}. You're up to date.";
         }

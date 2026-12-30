@@ -15,7 +15,8 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <WindowsPackageType>MSIX</WindowsPackageType>
+    <WindowsPackageType>None</WindowsPackageType>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
@@ -30,20 +31,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
 
-    <!-- Versioning: CI overrides AppVersion (e.g. 1.0.42.0). -->
-    <AppVersion Condition="'$(AppVersion)' == ''">1.0.0.0</AppVersion>
-    <Version>$(AppVersion)</Version>
-    <FileVersion>$(AppVersion)</FileVersion>
-
-    <!-- MSIX packaging -->
-    <AppxPackageDir>$(MSBuildThisFileDirectory)..\..\artifacts\</AppxPackageDir>
-    <AppxBundle>Never</AppxBundle>
-    <AppxPackageSigningEnabled Condition="'$(PackageCertificateKeyFile)' != ''">true</AppxPackageSigningEnabled>
-    <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
-    <AppxAutoIncrementPackageRevision>false</AppxAutoIncrementPackageRevision>
-    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
-    <GenerateTestArtifacts>false</GenerateTestArtifacts>
-    <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\version.txt').Trim())</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -52,6 +40,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.2.251219" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="SharpCompress" Version="1.0.0" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
@@ -59,10 +48,7 @@
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
-    <Content Include="Assets\**\*.png" />
-    <Content Include="Assets\AppIcon.ico" />
-    <!-- Loaded at runtime by ms-appx / file path: also copied next to the exe for unpackaged debug runs. -->
-    <Content Update="Assets\WinfinLogo.png;Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\WinfinLogo.png;Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- libmpv is fetched by build/fetch-libmpv.ps1 (not committed: ~120 MB). -->
@@ -75,12 +61,4 @@
   <Target Name="WarnMissingLibmpv" BeforeTargets="Build" Condition="!Exists('libmpv\libmpv-2.dll')">
     <Warning Text="libmpv-2.dll not found. Run build/fetch-libmpv.ps1 before building, playback will not work without it." />
   </Target>
-
-  <ItemGroup>
-    <ProjectCapability Include="Msix" />
-  </ItemGroup>
-
-  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
-    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
-  </PropertyGroup>
 </Project>

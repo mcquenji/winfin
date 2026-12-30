@@ -138,7 +138,31 @@ public sealed class SettingsService
     public AppSettings Current { get; private set; } = new();
     public event Action? Changed;
 
-    public static string DataDirectory { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Winfin");
+    // Let background smoke tests start with an empty profile without touching the installed user's settings.
+    public static string DataDirectory { get; } = Environment.GetEnvironmentVariable("WINFIN_DEV_BACKGROUND") == "1"
+        && Environment.GetEnvironmentVariable("WINFIN_DEV_DATA") is { Length: > 0 } path
+        ? path : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Winfin");
+
+    // MSIX redirected LocalAppData writes into the package's private directory. Import before
+    // the old app is uninstalled. Passwords and tokens stay in Windows Credential Locker.
+    internal static void ImportMsixSettings()
+    {
+        var source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Packages", "McQuenji.Winfin_bjd6j4svdwxxm", "LocalCache", "Local", "Winfin", "settings.json");
+        var target = Path.Combine(DataDirectory, "settings.json");
+        try
+        {
+            if (!File.Exists(source) || File.GetLastWriteTimeUtc(source) <= File.GetLastWriteTimeUtc(target)) return;
+            var json = File.ReadAllText(source);
+            if (JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) == null) return;
+            Directory.CreateDirectory(DataDirectory);
+            var temp = target + ".import";
+            File.WriteAllText(temp, json);
+            if (File.Exists(target)) File.Replace(temp, target, target + ".before-msix-import");
+            else File.Move(temp, target);
+        }
+        catch (Exception e) { Log.Warn("Could not import MSIX settings: " + e.Message); }
+    }
 
     public SettingsService()
     {

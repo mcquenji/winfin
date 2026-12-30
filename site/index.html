@@ -55,20 +55,6 @@
     .feature h3 { margin: 0 0 6px; font-size: 18px; }
     .feature p { margin: 0; color: var(--muted); }
 
-    /* install */
-    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; counter-reset: step; }
-    .step { min-width: 0; background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
-    .step::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-                    background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; font-weight: 700; margin-bottom: 10px; }
-    .step h3 { margin: 0 0 6px; font-size: 17px; }
-    .step p { margin: 0; color: var(--muted); }
-    .cmd { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--stroke); border-radius: 8px; padding: 8px 8px 8px 12px; margin-top: 12px; }
-    .cmd code { flex: 1; min-width: 0; font: 13.5px "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; }
-    .cmd button { border: 1px solid var(--stroke); background: var(--card); color: var(--text); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
-    details { margin-top: 16px; background: var(--card); border: 1px solid var(--stroke); border-radius: 12px; padding: 14px 18px; }
-    summary { cursor: pointer; font-weight: 600; }
-    details ol { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
-
     /* faq */
     .faq { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 16px; }
     .faq div { background: var(--card); border: 1px solid var(--stroke); border-radius: 14px; padding: 20px 22px; }
@@ -142,38 +128,21 @@
   </section>
 
   <section id="install">
-    <h2>Install in a minute</h2>
-    <p class="sub">You'll need a Jellyfin server. Then:</p>
-    <div class="steps">
-      <div class="step">
-        <h3>Open PowerShell</h3>
-        <p>Press <kbd>Win</kbd>, type <em>PowerShell</em> and open it.</p>
-      </div>
-      <div class="step">
-        <h3>Paste this command</h3>
-        <p>It sets everything up, including automatic updates.</p>
-        <div class="cmd"><code id="cmd">irm https://winfin.mcquenji.dev/install.ps1 | iex</code><button type="button" id="copy">Copy</button></div>
-      </div>
-      <div class="step">
-        <h3>Confirm and enjoy</h3>
-        <p>Click <em>Yes</em> on the one-time security prompt, then open Winfin from the Start menu and sign in to your server.</p>
-      </div>
-    </div>
-    <details>
-      <summary>Prefer to install by hand?</summary>
-      <ol>
-        <li>Download <a href="Winfin.cer">Winfin.cer</a>, open it and choose <em>Install Certificate → Local Machine → Place all certificates in: Trusted People</em>.</li>
-        <li>Download and open <a href="Winfin.appinstaller">Winfin.appinstaller</a>, then click <em>Install</em>. Installing this way keeps automatic updates working.</li>
-        <li>Older versions are on the <a href="https://github.com/mcquenji/winfin/releases">releases page</a>.</li>
-      </ol>
-    </details>
+    <h2>Install Winfin</h2>
+    <p class="sub">Run the installer on Windows 10 or 11 (x64), then sign in to your Jellyfin server.</p>
+    <a class="btn primary" href="https://github.com/mcquenji/winfin/releases/latest/download/McQuenji.Winfin-win-Setup.exe">Download Winfin for Windows</a>
+    <p class="meta">Version {{VERSION}} · <a href="https://github.com/mcquenji/winfin/releases">All releases</a></p>
+    <p><strong>Moving from the old MSIX installer?</strong> Close Winfin, run the new installer once and open the new copy
+      <strong>before uninstalling the old one</strong> so Winfin can import your settings. You may need to sign in again
+      and re-enter subtitle API keys. Only the new copy receives further updates.</p>
   </section>
 
   <section id="faq">
     <h2>Questions</h2>
     <div class="faq">
-      <div><h3>Is Winfin free?</h3><p>Yes, and it's open source. There are no accounts, ads or tracking. It only talks to your own Jellyfin server and the subtitle sites you turn on.</p></div>
-      <div><h3>Why is there a security prompt?</h3><p>Winfin isn't sold through the Microsoft Store, so Windows has to be told once to trust its publisher. After that, updates arrive automatically when you start Winfin.</p></div>
+      <div><h3>Is Winfin free?</h3><p>Yes, and it's open source. There are no accounts, ads or tracking. Winfin connects to your Jellyfin server, the subtitle sites you enable and GitHub for updates.</p></div>
+      <div><h3>How do updates work?</h3><p>Winfin checks GitHub when it starts and downloads updates in the background. Restart when ready or let Winfin update next time you open it. You can turn off startup checks in Settings.</p></div>
+      <div><h3>Why does Windows show a warning?</h3><p>The installer is unsigned, so Windows SmartScreen may show a warning. Download it from the official GitHub release linked above. You no longer need to install a certificate.</p></div>
       <div><h3>Will it slow down my server?</h3><p>No. Winfin plays files as they are, so your server never has to convert video. That's ideal for servers without a graphics card.</p></div>
       <div><h3>Which subtitle sites are supported?</h3><p>Your Jellyfin server's own subtitle plugins, Jimaku (great for anime), OpenSubtitles and SubDL. Add your free API keys in Settings.</p></div>
     </div>
@@ -190,15 +159,5 @@
     <span><a href="https://github.com/mcquenji/winfin">Source code</a> · <a href="https://github.com/mcquenji/winfin/releases">Releases</a> · <a href="CHANGELOG.md">Changelog</a></span>
   </footer>
 </main>
-
-<script>
-  document.getElementById('copy').addEventListener('click', async (e) => {
-    try {
-      await navigator.clipboard.writeText(document.getElementById('cmd').textContent);
-      e.target.textContent = 'Copied';
-      setTimeout(() => (e.target.textContent = 'Copy'), 1800);
-    } catch { /* clipboard unavailable */ }
-  });
-</script>
 </body>
 </html>

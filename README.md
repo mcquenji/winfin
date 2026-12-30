@@ -37,12 +37,16 @@
 
 ## Install
 
-```powershell
-irm https://winfin.mcquenji.dev/install.ps1 | iex
-```
+[Download Winfin for Windows 10/11 x64](https://github.com/mcquenji/winfin/releases/latest/download/McQuenji.Winfin-win-Setup.exe),
+run the installer and sign in to your Jellyfin server. The installer is unsigned, so Windows SmartScreen may show a warning.
+You no longer need PowerShell or a trusted certificate.
 
-You need a Jellyfin server. The script trusts the app's signing certificate once (you'll see an admin prompt), then installs Winfin
-so that it updates itself automatically. Prefer clicking? See the [download page](https://winfin.mcquenji.dev).
+**Moving from MSIX?** Close Winfin and run the new installer once. Open the new copy **before uninstalling the old one**.
+On first launch, Winfin imports the old settings if they are newer than any local settings. Check your preferences before
+removing the MSIX copy. You may need to sign in again and re-enter subtitle credentials. MSIX cannot switch itself to Velopack.
+
+Winfin checks GitHub Releases on startup and downloads new versions in the background. Restart from the update prompt
+or let Winfin apply the update next time you open it. Settings lets you disable startup checks or check manually.
 
 ## Keyboard shortcuts (player)
 
@@ -64,21 +68,19 @@ Requirements: Windows 10/11 x64, .NET SDK 10, 7-Zip (for extracting libmpv).
 
 ```powershell
 pwsh build/fetch-libmpv.ps1        # downloads the pinned libmpv-2.dll (not committed, ~120 MB)
-dotnet build src/Winfin/Winfin.csproj -c Debug -p:WindowsPackageType=None   # unpackaged dev build
-# signed MSIX:
-dotnet publish src/Winfin/Winfin.csproj -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true `
-  -p:PackageCertificateKeyFile=<pfx> -p:PackageCertificatePassword=<password>
+dotnet build src/Winfin -c Debug
+dotnet run --project tests/Playback  # tests autoplay with the pinned libmpv, no server required
+pwsh build/pack.ps1                 # self-contained Velopack installer and updates in artifacts/releases
 ```
 
-`build/generate-icons.ps1` regenerates all icon assets from `assets/icon.svg` (needs Microsoft Edge).
+Development builds skip update checks. `build/generate-icons.ps1` regenerates icons from `assets/icon.svg` (needs Microsoft Edge).
 
 ## Releases
 
-Every push to `main` runs [.github/workflows/release.yml](.github/workflows/release.yml), which:
-1. uses [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) to bump `version.txt`,
-   update `CHANGELOG.md` from **Conventional Commits**, and tag `vX.Y.Z`,
-2. builds and signs the MSIX and publishes a GitHub release,
-3. deploys the landing page, `Winfin.appinstaller` and the MSIX to GitHub Pages (`winfin.mcquenji.dev`).
+Every push to `main` runs [.github/workflows/release.yml](.github/workflows/release.yml). It bumps `version.txt`,
+updates `CHANGELOG.md` from Conventional Commits and tags `vX.Y.Z` using [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version).
+After testing playback and building the installer, it pushes the tag, publishes the installer and Velopack feed on GitHub Releases,
+and deploys the download page to GitHub Pages (`winfin.mcquenji.dev`). The previous full package provides the base for a delta when available.
 
 Use conventional commit messages (`feat:`, `fix:`, `perf:`, …) so the changelog stays meaningful.
 
@@ -91,7 +93,7 @@ src/Winfin
 ├─ Jellyfin        hand-written REST client + DTOs (System.Text.Json source-gen)
 ├─ Subtitles       providers (Jellyfin, Jimaku, OpenSubtitles, SubDL), archive unpacking, scoring, auto-download
 ├─ Core            settings, secrets (Windows Credential Locker), languages, logging
-├─ Services        self-update via App Installer
+├─ Services        self-update via Velopack and GitHub Releases
 └─ Views           WinUI 3 pages (home, library, item, search, player, settings)
 ```
 

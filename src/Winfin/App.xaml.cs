@@ -9,7 +9,7 @@ namespace Winfin;
 
 public partial class App : Application
 {
-    public static string Version { get; } = GetVersion();
+    public static string Version { get; } = typeof(App).Assembly.GetName().Version!.ToString(3);
     public static SettingsService Settings { get; private set; } = null!;
     public static JellyfinClient Client { get; private set; } = null!;
     public static SubtitleService Subtitles { get; private set; } = null!;
@@ -28,20 +28,6 @@ public partial class App : Application
         if (Environment.GetEnvironmentVariable("WINFIN_TRACE") == "1")
             AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log.Warn("first-chance: " + e.Exception.GetType().Name + ": " + e.Exception.Message + "\n" + Environment.StackTrace);
         TaskScheduler.UnobservedTaskException +=(_, e) => { Log.Error("Unobserved task exception", e.Exception); e.SetObserved(); };
-    }
-
-    private static string GetVersion()
-    {
-        try
-        {
-            var v = Windows.ApplicationModel.Package.Current.Id.Version;
-            return $"{v.Major}.{v.Minor}.{v.Build}";
-        }
-        catch
-        {
-            var v = typeof(App).Assembly.GetName().Version;
-            return v is null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
-        }
     }
 
     /// <summary>WINFIN_DEV_BACKGROUND=1: test run that must not steal focus, go fullscreen or register media controls.</summary>

@@ -206,14 +206,18 @@ public sealed partial class MainWindow : Window
 
     private async Task CheckForUpdatesAsync()
     {
-        if (!App.Settings.Current.CheckForUpdates || !App.Updates.IsPackaged) return;
+        if (!App.Settings.Current.CheckForUpdates || !App.Updates.IsInstalled) return;
         try
         {
-            if (await App.Updates.CheckAsync() is Version v)
+            if (await App.Updates.CheckAsync() is string v)
             {
                 var install = new Button { Content = "Update and restart" };
-                install.Click += async (_, _) => { install.IsEnabled = false; await App.Updates.InstallAsync(); };
-                ShowMessage("Update available", $"Winfin {v.ToString(3)} is ready to install.", InfoBarSeverity.Informational, install, autoClose: false);
+                install.Click += (_, _) =>
+                {
+                    try { App.Updates.Restart(); }
+                    catch (Exception e) { ShowMessage("Update failed", e.Message, InfoBarSeverity.Error); }
+                };
+                ShowMessage("Update available", $"Winfin {v} will install the next time you open the app.", InfoBarSeverity.Informational, install, autoClose: false);
             }
         }
         catch (Exception e) { Log.Warn("Update check failed: " + e.Message); }

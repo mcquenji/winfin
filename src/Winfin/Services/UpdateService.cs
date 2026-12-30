@@ -1,80 +1,41 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Xml.Linq;
-using Windows.ApplicationModel;
-using Windows.Management.Deployment;
-using Winfin.Core;
+using Velopack;
+using Velopack.Sources;
 
 namespace Winfin.Services;
 
-/// <summary>
-/// Self-update via the published .appinstaller (GitHub Pages). Windows also checks it on every launch,
-/// this adds an in-app "check / install now" path that restarts the app after updating.
-/// </summary>
-public sealed partial class UpdateService
+/// <summary>Stages stable GitHub releases for the next launch, or an immediate restart from the UI.</summary>
+public sealed class UpdateService
 {
-    public const string SiteUrl = "https://winfin.mcquenji.dev";
-    public const string AppInstallerUrl = SiteUrl + "/Winfin.appinstaller";
+    private readonly UpdateManager _manager = new(new GithubSource(
+        "https://github.com/mcquenji/winfin", accessToken: null, prerelease: false));
+    private Task<string?>? _check;
+    private VelopackAsset? _ready;
 
-    public bool IsPackaged { get; }
-    public Version CurrentVersion { get; }
-    public Version? AvailableVersion { get; private set; }
+    public bool IsInstalled => _manager.IsInstalled;
 
-    public UpdateService()
+    // Settings and the startup check can overlap. Share the download and retry failed checks.
+    public Task<string?> CheckAsync()
     {
-        try
-        {
-            var v = Package.Current.Id.Version;
-            CurrentVersion = new Version(v.Major, v.Minor, v.Build, v.Revision);
-            IsPackaged = true;
-        }
-        catch
-        {
-            CurrentVersion = typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
-        }
+        if (_check is { IsCompleted: false }) return _check;
+        return _check = CheckAndDownloadAsync();
     }
 
-    /// <summary>Returns the newer version if one is published, otherwise null.</summary>
-    public async Task<Version?> CheckAsync(CancellationToken ct = default)
+    private async Task<string?> CheckAndDownloadAsync()
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        var xml = await http.GetStringAsync(AppInstallerUrl + "?t=" + DateTime.UtcNow.Ticks, ct).ConfigureAwait(false);
-        var doc = XDocument.Parse(xml);
-        var main = doc.Root?.Elements().FirstOrDefault(e => e.Name.LocalName is "MainPackage" or "MainBundle");
-        if (main?.Attribute("Version")?.Value is not string vs || !Version.TryParse(vs, out var available)) return null;
-        AvailableVersion = available;
-        return available > CurrentVersion ? available : null;
-    }
-
-    /// <summary>Installs the latest version. The app is shut down by Windows and restarted afterwards.</summary>
-    public async Task InstallAsync()
-    {
-        if (!IsPackaged) throw new InvalidOperationException("Updates can only be installed for the MSIX-installed app.");
-        RegisterApplicationRestart(null, 0);
-        App.Settings.SaveNow();
-        try
+        if (!IsInstalled) return null;
+        if (_ready == null)
         {
-            var pm = new PackageManager();
-            var result = await pm.AddPackageByAppInstallerFileAsync(new Uri(AppInstallerUrl),
-                AddPackageByAppInstallerOptions.ForceTargetAppShutdown, pm.GetDefaultPackageVolume());
-            if (result.ExtendedErrorCode != null) throw result.ExtendedErrorCode;
+            if (await _manager.CheckForUpdatesAsync() is not { } update) return null;
+            await _manager.DownloadUpdatesAsync(update);
+            _ready = update.TargetFullRelease;
         }
-        catch (Exception e)
-        {
-            Log.Warn("In-app update failed, falling back to App Installer UI: " + e.Message);
-            await OpenAppInstallerAsync();
-        }
+        return _ready.Version.ToString();
     }
 
-    /// <summary>Hands the .appinstaller to Windows' App Installer UI.</summary>
-    public static async Task OpenAppInstallerAsync()
+    public void Restart()
     {
-        using var http = new HttpClient();
-        var path = Path.Combine(Path.GetTempPath(), "Winfin.appinstaller");
-        await File.WriteAllBytesAsync(path, await http.GetByteArrayAsync(AppInstallerUrl));
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (_ready == null) return;
+        _manager.WaitExitThenApplyUpdates(_ready, silent: true, restart: true);
+        App.Window.Close(); // Runs the normal settings save and playback shutdown handlers.
     }
-
-    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int RegisterApplicationRestart(string? commandLine, int flags);
 }

@@ -1,9 +1,6 @@
 name: Release
 
-# Every push to main produces a signed MSIX release:
-#   1. commit-and-tag-version bumps version.txt + CHANGELOG.md from conventional commits and tags vX.Y.Z
-#   2. the MSIX is built, signed and attached to a GitHub release
-#   3. the landing page + Winfin.appinstaller (auto-update feed) are deployed to GitHub Pages (winfin.mcquenji.dev)
+# Publish the Velopack installer and update feed to GitHub Releases, and the download page to Pages.
 on:
   push:
     branches: [main]
@@ -23,8 +20,8 @@ jobs:
     # Skip the commit that this workflow itself pushes.
     if: ${{ !startsWith(github.event.head_commit.message, 'chore(release)') }}
     runs-on: windows-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    env:
+      REPO: ${{ github.server_url }}/${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,9 +41,9 @@ jobs:
           $args = @()
           if ($first) { $args += '--first-release' }
           npx --yes commit-and-tag-version@12 @args
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $v = (Get-Content version.txt -Raw).Trim()
           "version=$v" >> $env:GITHUB_OUTPUT
-          git push --follow-tags origin HEAD:main
 
       - name: Release notes
         shell: pwsh
@@ -57,7 +54,7 @@ jobs:
           $body = if ($next) { $lines[$start..($start + $next - 2)] } else { $lines[$start..($lines.Count - 1)] }
           $notes = ($body -join "`n").Trim()
           if (-not $notes) { $notes = "Maintenance release." }
-          $notes += "`n`n---`nInstall or update from https://winfin.mcquenji.dev"
+          $notes += "`n`n---`n[Download Winfin](https://winfin.mcquenji.dev/#install). Moving from MSIX? Run the new installer and open Winfin before removing the old copy to keep your settings."
           Set-Content release-notes.md $notes
 
       - uses: actions/setup-dotnet@v4
@@ -74,32 +71,40 @@ jobs:
         shell: pwsh
         run: ./build/fetch-libmpv.ps1
 
-      - name: Build signed MSIX
-        shell: pwsh
-        env:
-          PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
-          PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
-        run: |
-          $v = "${{ steps.version.outputs.version }}.0"
-          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
-          $manifest = 'src/Winfin/Package.appxmanifest'
-          (Get-Content $manifest -Raw) -replace '(<Identity [^>]*Version=")[^"]*(")', "`${1}$v`${2}" | Set-Content $manifest -NoNewline
-          dotnet publish src/Winfin/Winfin.csproj -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true `
-            -p:AppVersion=$v -p:PackageCertificateKeyFile=$pfx -p:PackageCertificatePassword=$env:PFX_PASSWORD
-          if ($LASTEXITCODE -ne 0) { throw "build failed" }
-          Remove-Item $pfx
-          $msix = Get-ChildItem artifacts -Recurse -Filter *.msix | Select-Object -First 1
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $msix.FullName "out/Winfin_${v}_x64.msix"
+      - name: Test playback transitions
+        run: dotnet run --project tests/Playback
 
-      - name: Create GitHub release
+      - name: Fetch the previous Velopack release for delta updates
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          dotnet tool restore
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # On the first migration the latest release still contains only MSIX assets.
+          $assets = gh release view --json assets --jq '.assets[].name' 2>$null
+          if ($assets -contains 'releases.win.json') {
+            dotnet vpk download github --repoUrl $env:REPO --token $env:GH_TOKEN --outputDir artifacts/releases
+          } else {
+            Write-Host 'No previous Velopack feed found. Building a full release.'
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Build and pack
+        shell: pwsh
+        run: ./build/pack.ps1
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push --follow-tags origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $v = "${{ steps.version.outputs.version }}"
-          gh release create "v$v" (Get-ChildItem out/*.msix).FullName build/Winfin.cer build/install.ps1 --title "Winfin $v" --notes-file release-notes.md
+          dotnet vpk upload github --repoUrl $env:REPO --token $env:GH_TOKEN --outputDir artifacts/releases --publish --releaseName "Winfin $v" --tag "v$v"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release edit "v$v" --notes-file release-notes.md
 
       - name: Assemble site
         shell: pwsh
@@ -107,12 +112,8 @@ jobs:
           $v = "${{ steps.version.outputs.version }}"
           New-Item -ItemType Directory -Force site-out | Out-Null
           Copy-Item site/* site-out -Recurse
-          Copy-Item (Get-ChildItem out/*.msix).FullName site-out/Winfin.msix
-          Copy-Item build/Winfin.cer site-out/Winfin.cer
-          Copy-Item build/install.ps1 site-out/install.ps1
           Copy-Item assets/icon-256.png site-out/icon.png
           Copy-Item CHANGELOG.md site-out/CHANGELOG.md
-          (Get-Content build/Winfin.appinstaller.template -Raw).Replace('{{VERSION}}', "$v.0") | Set-Content site-out/Winfin.appinstaller -NoNewline
           (Get-Content site-out/index.html -Raw).Replace('{{VERSION}}', $v).Replace('{{DATE}}', (Get-Date -Format 'yyyy-MM-dd')) | Set-Content site-out/index.html -NoNewline
           Set-Content site-out/CNAME 'winfin.mcquenji.dev' -NoNewline
 
